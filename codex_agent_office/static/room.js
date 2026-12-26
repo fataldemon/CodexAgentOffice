@@ -89,8 +89,8 @@ function draw(container,list,chosen,counts,escape,status){
     const more=counts.get(t.id);
     drawing+=at(x,y,figure(persona(t),on,t.status==='active'));
     const caption=escape(t.label);
-    const hint=escape(t.name+' · '+status[t.status]+(more?' · '+more+' 个子 Agent':''));
-    buttons+='<button type="button" class="seat" data-id="'+t.id+'" style="left:'+x/6.48+'%;top:'+((y+45)/4.82-23)+'%" aria-pressed="'+on+'" aria-label="'+hint+'" title="'+hint+'"><span class="tag"><i class="lamp '+t.status+'"></i>'+caption+(more?'<sup>'+more+'</sup>':'')+'</span></button>';
+    const hint=escape(Views.caption(t)+' · '+status[t.status]+(more?' · '+more+' 个子 Agent':'')+'\n'+Views.activity(t));
+    buttons+='<button type="button" class="seat" data-id="'+t.id+'" style="left:'+x/6.48+'%;top:'+((y+45)/4.82-23)+'%" aria-pressed="'+on+'" aria-label="'+hint+'" title="'+hint+'"><span class="tag"><i class="lamp '+t.status+'"></i><b>'+caption+'</b>'+(more?'<sup>'+more+'</sup>':'')+'</span></button>';
   });
   container.innerHTML='<svg class="floor" viewBox="0 0 648 482" aria-hidden="true">'+defs+background+drawing+'</svg>'+buttons;
 }

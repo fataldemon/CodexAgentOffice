@@ -21,6 +21,9 @@ const Views = (() => {
     return day+' '+clock.slice(0,5);
   }
   const lamp = r => '<i class="lamp '+r.status+'" title="'+status[r.status]+'"></i>';
+  const activity = r => r.request ? (r.requestedBy?'最近来信 · ':'最近要求 · ')+r.request :
+    r.summary ? '最近进展 · '+r.summary : r.operation||r.recent||r.title||r.name;
+  const caption = r => r.label && r.name!==r.label && !r.name.startsWith(r.label)?r.label+' · '+r.name:r.name;
   const stamp = ts => '<time title="'+date(ts,'full')+'">'+date(ts)+'</time>';
   const notice = text => '<p class="empty">'+esc(text)+'</p>';
   const codex = r => location.pathname.startsWith('/p/demo/')?'':'codex://threads/'+r.id;
@@ -53,7 +56,7 @@ const Views = (() => {
     const path = ancestors.map(p=>'<button data-id="'+p.id+'">'+esc(p.name)+'</button> › ').join('');
     const role = [r.nickname,r.model].filter(Boolean).map(esc).join(' · ') || kinds[r.kind];
     return '<div class="crumb">'+(path||esc(r.zone)+' › ')+kinds[r.kind]+' · '+sources[r.data]+'</div>'+
-      '<div class="user-id">'+Studio.avatar(r)+'<div><h1 title="'+esc(r.title)+'">'+esc(r.name)+'</h1><small>'+role+'</small></div>'+
+      '<div class="user-id">'+Studio.avatar(r)+'<div><h1 title="'+esc(r.title)+'">'+esc(caption(r))+'</h1><small>'+role+' · '+esc(r.labelSource)+'</small></div>'+
       '<span class="state '+r.status+'">'+lamp(r)+status[r.status]+'</span></div>'+
       '<div class="asset-actions">'+link(r)+'<button class="control" data-copy="thread" title="'+codex(r)+'">复制链接</button></div>';
   }
@@ -162,6 +165,6 @@ const Views = (() => {
       '</b><time title="'+date(e.ts,'full')+'">'+date(e.ts,'full').slice(5)+'</time></div><p>'+message(e.text)+'</p>'+refs(e,d)+'</article>').join('') ||
       notice('当前没有可读记录。'));
   }
-  return {esc,status,kinds,date,lamp,notice,shorten,identity,members,children,overview,reel,timeline,prefix,link,
+  return {esc,status,kinds,date,lamp,notice,shorten,identity,members,children,overview,reel,timeline,prefix,link,activity,caption,
           work,buckets,media,codex,types,size};
 })();

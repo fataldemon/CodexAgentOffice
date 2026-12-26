@@ -27,6 +27,7 @@ MODULES = (
     "office",
     "log_index",
     "project",
+    "roles",
     "seating",
     "streams",
     "workflows",
@@ -34,6 +35,7 @@ MODULES = (
 )
 TESTS = (
     "test_bundle",
+    "test_intake",
     "test_office",
     "test_projects",
     "test_usage",

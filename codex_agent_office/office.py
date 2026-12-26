@@ -46,6 +46,8 @@ PUBLIC = {
     "workflow.css",
     "workflow.js",
     "graph.js",
+    "intake.js",
+    "intake.css",
     "assignments.js",
     "exchanges.js",
     "diagram.js",
@@ -114,11 +116,12 @@ class Office:
                 return
             self.last_scan = mono
             warnings = []
-            if force or mono - self.last_directory >= 2 or not self.rows:
+            read_directory = force or mono - self.last_directory >= 2 or not self.rows
+            if read_directory:
                 try:
                     if force and self.dir.catalog:
                         self.dir.catalog.refresh(True)
-                    self.rows = self.seating.apply(self.dir.read())
+                    self.rows = self.dir.read()
                     if self.dir.catalog:
                         self.lib.boundaries = self.dir.catalog.nested(self.dir.key)
                     if self.dir.key == INBOX:
@@ -148,8 +151,30 @@ class Office:
                 try:
                     feed.update(row, history, now)
                 except (OSError, sqlite3.Error):
-                    warnings.append(row["label"] + "暂时无法读取。")
+                    warnings.append(row["name"] + "暂时无法读取。")
+                if read_directory and feed.request:
+                    row["_request"] = feed.request["text"]
+            if read_directory:
+                self.seating.apply(self.rows, self.dir.name)
+            for key, row in self.rows.items():
+                feed = self.feeds[key]
                 data = feed.summary(row, now)
+                # Keep both ends within this view, even if the same log mentions other projects.
+                inbox = sorted(
+                    (x for x in feed.inbox.values() if x["sender"] in self.rows and x["sender"] != key),
+                    key=lambda x: x["ts"],
+                    reverse=True,
+                )
+                latest = feed.request or {}
+                if inbox and inbox[0]["ts"] > latest.get("ts", 0):
+                    latest = inbox[0]
+                data.update(
+                    inbox=inbox,
+                    request=latest.get("text", ""),
+                    requestAt=latest.get("ts", 0),
+                    requestedBy=latest.get("sender", ""),
+                    lastUserRequest=feed.request if not row["parent"] else None,
+                )
                 path, log = self.lib.report(row)
                 st = stamp(path)[0] if path else 0
                 data["reports"] = len(log)
@@ -423,14 +448,16 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as exc:
                     return self.send(dict(error=str(exc)), code=400)
             m = re.fullmatch(r"/api/seat/(" + ID + r")", part)
-            if m or part in ("/api/reserve", "/api/release"):
+            if m or part in ("/api/reserve", "/api/release", "/api/seats"):
                 try:
                     n = int(self.headers.get("Content-Length", 0))
-                    if not 1 < n <= 2048:
+                    if not 1 < n <= (1024 * 1024 if part == "/api/seats" else 2048):
                         return self.fail(400)
                     settings = json.loads(self.rfile.read(n))
                     with office.lock:
-                        if not m:
+                        if part == "/api/seats":
+                            office.seating.adjust(office.rows, settings)
+                        elif not m:
                             if part == "/api/reserve":
                                 office.seating.reserve(settings)
                             elif isinstance(settings, dict):
@@ -439,15 +466,16 @@ class Handler(BaseHTTPRequestHandler):
                                 return self.fail(400)
                             office.seq += 1
                             return self.send({"ok": True})
-                        if m[1] not in office.rows:
-                            return self.fail()
-                        office.seating.save(office.rows[m[1]], settings)
-                        if settings.get("plan"):
-                            office.flows.bind(
-                                settings["plan"],
-                                m[1],
-                                settings.get("name") or office.rows[m[1]]["name"],
-                            )
+                        else:
+                            if m[1] not in office.rows:
+                                return self.fail()
+                            office.seating.save(office.rows[m[1]], settings)
+                            if settings.get("plan"):
+                                office.flows.bind(
+                                    settings["plan"],
+                                    m[1],
+                                    settings.get("name") or office.rows[m[1]]["name"],
+                                )
                         office.seq += 1
                         office.cache.clear()
                         office.refresh(True)

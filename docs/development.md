@@ -22,9 +22,14 @@ python -B -X utf8 -m codex_agent_office --port 17740 --no-browser
 | `office.py` | 回环 HTTP、受限项目路由、媒体预览、静态文件白名单 |
 | `workspaces.py`、`project.py`、`log_index.py` | 只读目录、派生关系、侧边栏、仅日志模式 |
 | `streams.py`、`meter.py`、`evidence.py` | 可见事件、用量增量索引、项目内证据 |
-| `seating.py`、`workflows.py` | 本地工位、分工、修订冲突与可选文档适配 |
+| `roles.py`、`seating.py`、`workflows.py` | 简称建议、本地工位、分工、修订冲突与可选文档适配 |
+| `static/intake.js` | 项目接管、实时关系、批量校对和受用户选择控制的任务登记 |
 | `demo.py` | 在临时目录构造虚拟数据，用同一接口演示完整流程 |
 | `static/` | 首页、工位、用量、任务表、分工图和导出 |
+
+接管页沿用项目级 `/api/overview`，根据 Codex 父子关系、附属关系和有明确来源的来信构建观察视图。只从指定消息类型和完整的送达记录解析来信。普通聊天里的会话链接或引用不能生成连线。历史索引查询限于近期窗口，日志按游标读取。来信仅在两端都属于当前项目时展示。
+
+批量校对仅把变更字段写入本机 `seats.json`。任务登记需要在编辑器里确认并保存，使用来源标识避免同一条消息重复导入。不把观察视图写成计划。自有文档适配可在本机项目设置目录的 `profile.json` 填写 `roster`（会话 ID 到职责名）、`short`（职责名到简称）和 `sections`（分区到职责名数组）。启动时读取，不能通过此映射拉入其他项目的主会话。普通项目省略该文件即可。
 
 首页 `/` 只请求项目摘要。项目地址 `/p/<key>/` 使用规范化目录路径的稳定标识，相同项目在不同标签中共享本地方案。各项目目录独立，`demo` 专用于示例，`inbox` 表示未归入项目的会话。切换目录不会启动新进程。只读访问真实 SQLite 时使用 URI 的 `mode=ro`。目录版本变更后会重新发现最新状态库。没有状态库时，从 `sessions/YYYY/MM/DD/rollout-*.jsonl` 的首条元数据和可用的 `session_index.jsonl` 建立内存目录。
 

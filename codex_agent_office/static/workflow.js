@@ -18,15 +18,15 @@ const Workflow=(()=>{
   const rightArrow='<i aria-hidden="true">›</i>';
   const modal=$('workflow'), initial=new URL(location.href);
   const compact=()=>matchMedia('(max-width:960px)').matches;
-  let api, graph, allocation, exchange, roster=new Map(),available=new Map(), plans={}, currentId='', first=true;
+  let api, graph, allocation, exchange, intake, roster=new Map(),available=new Map(), plans={}, currentId='', first=true;
   let catalog={saved:[]}, doc=null, baseline='', previous='', busy=false, loading=false, generation=0;
   let stack=[],ahead=[],active='',connection='',focusTask='',mode='graph',editor=null;
   let picker,checked=new Set(),outputItems=[],outputsFor='',outputMode='files',outputSerial=0;
   const person=id=>available.get(id);
   const peerMode=()=>!!exchange&&['notify','asset'].includes(mode);
-  const currentGraph=()=>peerMode()?Exchanges.diagram(doc,mode):doc;
+  const currentGraph=()=>mode==='live'?intake.drawing:peerMode()?Exchanges.diagram(doc,mode):doc;
   const node=id=>(peerMode()?Exchanges.network(doc,mode):doc)?.nodes.find(n=>n.id===id);
-  const name=id=>person(id)?.name||node(id)?.name||'未选择';
+  const name=id=>roster.has(id)?Views.caption(roster.get(id)):person(id)?.name||node(id)?.name||'未选择';
   const route=id=>doc?.routes.find(r=>r.id===id);
   const between=(from,to)=>doc.routes.find(r=>r.from===from&&r.to===to);
   const allTasks=()=>doc.routes.flatMap(r=>r.tasks.map(t=>({r,t})));
@@ -43,7 +43,7 @@ const Workflow=(()=>{
   function liveCard(id) {
     const r=person(id),live=roster.get(id);
     const label=id==='author'?'直接交办与审定':live?kinds[live.kind]+' · '+status[live.status]:r?'预留工位':'需重新绑定';
-    return Studio.avatar({id})+'<span><b class="clip">'+esc(name(id))+'</b><small>'+
+    return Studio.avatar({id})+'<span><b class="clip">'+esc(live?.label||name(id))+'</b><small>'+
       (live?lamp(live):'')+esc(label)+'</small></span>';
   }
   function personText(id,extra=''){
@@ -110,8 +110,13 @@ const Workflow=(()=>{
     $('wf-count').textContent=doc.nodes.length+(node('author')?' 个节点 · ':' 个会话 · ')+doc.routes.length+' 条连线 · '+allTasks().length+' 项任务';
     $('wf-source').hidden=peerMode()||!(doc.basis&&catalog.source);
     if(exchange) exchange.toolbar(peerMode()?currentGraph():null);
+    if(mode==='live'){
+      $('wf-policy').parentElement.hidden=true;
+      $('wf-source').hidden=true;
+      $('wf-save').disabled=busy||loading||!changed;
+    }
     const url='?view=workflow'+(doc.revision||doc.id==='reference'?'&flow='+doc.id:'')+
-      '&mode='+mode+(currentId?'#'+currentId:'');
+      '&mode='+mode+(mode==='live'?intake.query():'')+(currentId?'#'+currentId:'');
     history.replaceState(null,'',url);
   }
   function clearFilters(){
@@ -314,21 +319,28 @@ const Workflow=(()=>{
   }
   function render(refit=false,reset=true) {
     if(!doc) return;
-    if(!onSelection()) active='';
+    if(mode==='live') intake.refresh();
+    else if(!onSelection()) active='';
     titleBar();
+    $('wf-modes').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.wmode===mode));
+    if(mode==='live'){intake.render(refit,reset);return}
+    $('take-tools').hidden=$('take-content').hidden=$('take-bar').hidden=true;
+    $('wf-export').hidden=false;
+    $('wf-export').textContent='导出图';
+    $('wf-export').title='导出完整分工图和任务摘要到本机';
     const list=mode==='list',order=mode==='order',drawing=currentGraph();
     $('wf-list').hidden=!list;
     $('wf-map').hidden=list||order;
     $('wf-order').hidden=!order;
     if(order) allocation.order();
-    $('wf-modes').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.wmode===mode));
     $('wf-empty').hidden=drawing.nodes.length>0;
     if(!doc.nodes.length&&!peerMode()) {
       const first=[...available.keys()].slice(0,2);
       $('wf-empty').innerHTML='<div class="wf-empty-line">'+(first.length===2?first.map(id=>Studio.avatar({id})).join(' → '):'◇ → ◇')+
         '</div><h3>谁把工作交给谁？</h3><p>'+(available.size>=2?'先选发起和接收会话。可以只画关系，也可以同时添加任务。':
           '可以先在「新会话与工位」预留位置，等新会话接入后再绑定。')+'</p>'+
-        (available.size>=2?btn('new-route','创建第一条连线','','control primary'):btn('seating','查看工位安排','','control primary'));
+        (roster.size?btn('live-start','从已有会话整理','','control primary')+'　':'')+
+        (available.size>=2?btn('new-route','创建第一条连线','','control'):btn('seating','查看工位安排','','control primary'));
     }
     for(const id of ['wf-export','wf-zoom-level','wf-minus','wf-plus','wf-layout','wf-fit']) $(id).disabled=!drawing.nodes.length;
     $('wf-connect-note').hidden=!connection;
@@ -490,11 +502,14 @@ const Workflow=(()=>{
     const task={id:taskId||uid(),title,state:$('wf-state').value,priority:$('wf-priority').value,
       notes:$('wf-notes').value.trim(),accept:$('wf-accept').value.trim()};
     if(type==='job'){
+      const origin=taskId?job(taskId).t.origin:editor.origin;
+      if(origin) task.origin=origin;
       task.plan=allocation.read(taskId?job(taskId).t:null);
       if(!task.plan) return invalid('前置任务形成了循环。请选择可先独立交付的任务。');
     }
     $('wf-entry').close();
     commit(()=>{
+      if(mode==='live') mode='graph';
       add(from,node(to)); add(to,node(from));
       let r=type==='route'?route(routeId):same;
       if(!r) {
@@ -599,6 +614,7 @@ const Workflow=(()=>{
       loading=false;
       const choices=[...result.saved,result.reference].filter(Boolean);
       const match=choices.find(d=>d.id===requested);
+      if(mode==='auto') mode=!choices.length&&roster.size?'live':matchMedia('(max-width:620px)').matches?'list':'graph';
       use(match||choices[0]||fresh('我的分工方案'));
       if(requested&&!match) error('原分工方案已不在本机，已打开可用分工方案。');
     } catch {
@@ -613,8 +629,8 @@ const Workflow=(()=>{
     if(modal.open) return;
     previous=direct?location.pathname+location.hash:location.pathname+location.search+location.hash;
     const requested=direct?initial.searchParams.get('mode'):null;
-    mode=(['list','graph','order'].includes(requested)||exchange&&['notify','asset'].includes(requested))?
-      requested:matchMedia('(max-width:620px)').matches?'list':'graph';
+    mode=(['live','list','graph','order'].includes(requested)||exchange&&['notify','asset'].includes(requested))?
+      requested:'auto';
     modal.showModal();
     load(direct?initial.searchParams.get('flow')||'':doc?.revision?doc.id:'');
   }
@@ -646,7 +662,9 @@ const Workflow=(()=>{
       if(initial.searchParams.get('view')==='workflow') show(true);
     }
     if(!modal.open||!doc||loading) return;
-    graph.refresh();
+    if(mode==='live'){
+      if(intake.refresh()) intake.render(false,false);
+    } else graph.refresh();
     for(const el of $('wf-inspector').querySelectorAll('[data-live]')){
       const html=liveText(el.dataset.live);
       if(el.innerHTML!==html) el.innerHTML=html;
@@ -660,6 +678,7 @@ const Workflow=(()=>{
     const button=e.target.closest('button[data-w]');
     if(!button||!doc||busy||loading) return;
     const {w,ref}=button.dataset;
+    if(w.startsWith('live-')){intake.click(w,ref);return}
     switch(w){
       case 'pick-node':
       case 'pick-route':pick(ref);break;
@@ -692,6 +711,57 @@ const Workflow=(()=>{
   }
   function boot(actions) {
     api=actions;
+    intake=Intake.create({
+      api,btn,name,back,viewActions,dirty,
+      get roster(){return roster},get doc(){return doc},get active(){return active},get graph(){return graph},
+      pick(id,fit=false){active=id;render(fit)},
+      open(){mode='live';active=connection=focusTask='';render(true)},
+      merge({nodes,routes}){
+        commit(()=>{
+          const empty=!doc.nodes.length;
+          mode='graph';active=connection=focusTask='';
+          for(const n of nodes) add(n.id);
+          for(const r of routes) doc.routes.push({...r,id:uid()});
+          if(empty) FlowGraph.arrange(doc);
+        },true);
+      },
+      importTasks(selected){
+        commit(()=>{
+          const empty=!doc.nodes.length;
+          mode='list';active=connection=focusTask='';clearFilters();
+          for(const m of selected){
+            add(m.from,node(m.to));add(m.to,node(m.from));
+            let r=between(m.from,m.to);
+            if(!r){
+              r={id:uid(),from:m.from,to:m.to,kind:'assign',tasks:[]};
+              doc.routes.push(r);
+            }
+            r.tasks.push({id:uid(),origin:m.origin,title:m.text.slice(0,100),state:'recorded',priority:'normal',
+              notes:date(m.ts,'full')+' · '+m.text,accept:''});
+          }
+          if(empty) FlowGraph.arrange(doc);
+        },true);
+      },
+      register(action,from,to,message,ts){
+        const text=(ts?date(ts,'full')+' · ':'')+message;
+        if(action==='live-plan'){
+          const origin=ts&&from&&to?Intake.origin(from,to,ts):'';
+          const existing=origin&&allTasks().find(({t})=>t.origin===origin);
+          if(existing){mode='list';clearFilters();pick(existing.r.id,existing.t.id);return}
+          edit('job',from,to);
+          editor.origin=origin;
+          $('wf-job-title').value=message.slice(0,100);
+          $('wf-notes').value=text;
+          $('wf-state').value='recorded';
+        } else {
+          mode=action==='live-asset'?'asset':'notify';active=connection=focusTask='';
+          render(true);
+          exchange.edit(from,to);
+          $('wf-peer-subject').value=message.slice(0,100);
+          $('wf-peer-ask').value=text;
+        }
+      }
+    });
     allocation=Assignments.create({
       get doc(){return doc},get people(){return available},get roster(){return roster},
       get catalog(){return catalog},api,name,job,jobs:allTasks,btn,tag:stateTag,personText,commit,
@@ -713,7 +783,7 @@ const Workflow=(()=>{
       name,card:liveCard,
       select:id=>{if(!busy) pick(id)},
       start,
-      move:m=>commit(()=>Object.assign(node(m.id),m)),
+      move:m=>mode==='live'?intake.move(m):commit(()=>Object.assign(node(m.id),m)),
       connect:(from,to)=>{
         if(busy) return;
         if(peerMode()){connection='';render();exchange.edit(from,to);return}
@@ -741,8 +811,17 @@ const Workflow=(()=>{
         const drawing=currentGraph(),people=drawing.nodes.map(({id})=>{
           const live=roster.get(id),detail=live?kinds[live.kind]+' · '+status[live.status]:
             id==='author'?'直接交办与审定':person(id)?'预留工位':'需重新绑定';
-          return {id,name:name(id),detail,active:live?.status==='active'};
+          return {id,name:mode==='live'?live.label:name(id),detail,active:live?.status==='active'};
         });
+        if(mode==='live'){
+          const counts=kind=>drawing.routes.filter(r=>r.kind===kind).length;
+          const summary=drawing.scope==='roots'?'仅统计主会话之间的来信，展开本组或切到全部会话可查看下级。':
+            '派出 '+counts('spawn')+' 个子 Agent    ·    '+counts('side')+' 个侧边会话    ·    '+drawing.mailCount+' 条近期来信';
+          const jobs=drawing.routes.map(r=>({r,t:{title:r.kind==='mail'?'近期来信 × '+r.notes.length:
+            r.kind==='spawn'?'派出子 Agent':'侧边会话',ts:r.notes[0]?.ts||0}})).sort((a,b)=>b.t.ts-a.t.ts);
+          await Diagram.download(copy(drawing),{project:$('wf-project').textContent,summary,people,states,jobs});
+          return;
+        }
         const jobs=peerMode()?drawing.routes.flatMap(r=>r.records.map(t=>({r:{...r,from:t.from,to:t.to},t}))):allTasks();
         await Diagram.download(copy(drawing),{project:$('wf-project').textContent,
           summary:peerMode()?exchange.summary():allocation.summary(),people,states,jobs:copy(jobs),draft:dirty()});
@@ -763,7 +842,7 @@ const Workflow=(()=>{
     $('wf-choose').onchange=async e=>{
       const id=e.target.value;
       $('wf-choose').value=doc.id;
-      if(await guard()) load(id);
+      if(await guard()) {if(mode==='live')mode='graph';load(id)}
     };
     $('wf-source').onclick=()=>{
       if(catalog.source)api.preview(catalog.source.key,[catalog.source]);
@@ -771,7 +850,7 @@ const Workflow=(()=>{
     $('wf-modes').onclick=e=>{
       const next=e.target.closest('[data-wmode]')?.dataset.wmode;
       if(!doc||!next||mode===next) return;
-      if(compact()||peerMode()||['notify','asset'].includes(next)) active=focusTask='';
+      if(compact()||peerMode()||mode==='live'||['live','notify','asset'].includes(next)) active=focusTask='';
       mode=next;connection='';
       render(true);
     };
@@ -779,7 +858,7 @@ const Workflow=(()=>{
     $('wf-connect').onclick=()=>{if(doc) edit('route',connection||node(active)?.id||'')};
     $('wf-task').onclick=()=>{if(doc) edit('job',connection||node(active)?.id||'','',route(active)?.id||'')};
     $('wf-connect-note').onclick=()=>pick();
-    $('wf-layout').onclick=()=>commit(()=>FlowGraph.arrange(currentGraph()),true);
+    $('wf-layout').onclick=()=>mode==='live'?intake.arrange():commit(()=>FlowGraph.arrange(currentGraph()),true);
     $('wf-fit').onclick=$('wf-zoom-level').onclick=graph.fit;
     $('wf-plus').onclick=()=>graph.zoom(1.22);
     $('wf-minus').onclick=()=>graph.zoom(1/1.22);

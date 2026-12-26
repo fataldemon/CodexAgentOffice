@@ -98,10 +98,14 @@ def load_threads(db, root, known, *, only_ids=None, profile=None):
         fallback = "新会话 · " + key[-6:]
         name = report or (path if kind == "agent" else title[:55]) or r["agent_nickname"] or fallback
         if kind == "agent" and not report:
-            name = (labels.get(path) if profile else "") or r["agent_nickname"] or path or fallback
-        short = ((profile.get("short", {}).get(report) or labels.get(path)) if profile else "") or (
-            key[-4:] if name == fallback else name[:4]
-        )
+            name = (
+                labels.get(path)
+                or path.replace("_", " ")
+                or r["agent_role"]
+                or r["agent_nickname"]
+                or fallback
+            )
+        short = profile.get("short", {}).get(report) or labels.get(path) or ""
         result[key] = dict(
             id=key,
             parent=parent,
@@ -207,6 +211,7 @@ class Directory:
         logs = self.catalog and self.catalog.source in ("logs", "missing")
         with closing(self.catalog.logs.connect() if logs else read_db(self.state)) as db:
             known = roster(self.docs) if self.profile else {}
+            known.update(self.config.get("roster", {}))
             ids = None
             sidebar = {}
             if self.catalog:
@@ -220,4 +225,15 @@ class Directory:
             for key, row in rows.items():
                 row["pinned"] = sidebar.get(key, {}).get("pinned", False)
                 row["section"] = sidebar.get(key, {}).get("section", "")
+                section = row["section"]
+                if (
+                    not row["parent"]
+                    and row["zone"] == "待分组"
+                    and section
+                    and not row["pinned"]
+                    and len(section) <= 24
+                    and section not in ("live", "team")
+                    and not section.startswith("team/")
+                ):
+                    row["zone"] = section
             return rows

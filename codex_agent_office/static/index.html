@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="/usage.css">
 <link rel="stylesheet" href="/projects.css">
 <link rel="stylesheet" href="/workflow.css">
+<link rel="stylesheet" href="/intake.css">
 <script defer src="/room.js"></script>
 <script defer src="/details.js"></script>
 <script defer src="/usage.js"></script>
@@ -17,6 +18,7 @@
 <script defer src="/assignments.js"></script>
 <script defer src="/diagram.js"></script>
 <script defer src="/exchanges.js"></script>
+<script defer src="/intake.js"></script>
 <script defer src="/workflow.js"></script>
 <script defer src="/office.js"></script>
 </head>
@@ -54,7 +56,7 @@
    <div class="stage"><div id="scene"></div></div>
    <div class="legend"><span><i class="lamp active"></i>执行中</span><span><i class="lamp idle"></i>本轮结束</span><span><i class="lamp quiet"></i>待核</span><span><i class="lamp interrupted"></i>中断</span><span>上标为子 Agent 数</span></div>
   </div>
-  <section class="pulse"><div class="line"><h2>最新动态</h2><small>按最近事件排序</small></div><div id="activity"></div></section>
+  <section class="pulse"><div class="line"><h2 id="activity-title">本页工作</h2><button class="link" id="activity-switch">全项目动态</button></div><div id="activity"></div></section>
  </section>
  <aside id="detail" aria-label="会话详情">
   <div id="identity"></div>
@@ -99,7 +101,12 @@
   </div>
  </header>
  <div class="wf-tools">
-  <div class="switch" id="wf-modes"><button data-wmode="graph" aria-pressed="true">分工图</button><button data-wmode="list">任务表</button><button data-wmode="order" title="查看交接顺序及卡点">交接顺序</button><button data-wmode="notify" hidden>双向通报</button><button data-wmode="asset" hidden>资产取件</button></div>
+  <div class="switch" id="wf-modes"><button data-wmode="live">实时分工</button><button data-wmode="graph" aria-pressed="true">分工图</button><button data-wmode="list">任务表</button><button data-wmode="order" title="查看交接顺序及卡点">交接顺序</button><button data-wmode="notify" hidden>双向通报</button><button data-wmode="asset" hidden>资产取件</button></div>
+  <div id="take-tools" class="wf-build" hidden>
+   <button class="control" id="take-labels">校对工位</button>
+   <button class="control" id="take-tasks">整理近期任务</button>
+   <button class="control primary" id="take-seed">生成分工草稿</button>
+  </div>
   <div class="wf-build">
    <button class="control" id="wf-policy">派工范围</button>
    <button class="control" id="wf-add">＋ 会话</button>
@@ -116,7 +123,14 @@
   <span class="wf-local"><i></i>本地编排 · 不发送指令</span>
  </div>
  <div id="wf-error" role="alert" hidden></div>
+ <div id="take-bar" hidden>
+  <div class="switch" id="take-mode"><button data-take="people">职责清单</button><button data-take="graph">实际关系图</button><button data-take="mail">会话往来</button></div>
+  <label class="search"><input type="search" placeholder="查工位、要求、往来或会话 ID" id="take-query" aria-label="筛选实时分工"></label>
+  <select aria-label="查看会话范围" id="take-group"></select>
+  <span id="take-count"></span>
+ </div>
  <div id="wf-body">
+  <section id="take-content" aria-label="接管已有项目" hidden></section>
   <section id="wf-map" aria-label="会话关系图">
    <div id="wf-canvas">
     <div id="wf-world">
@@ -150,6 +164,15 @@
   <button id="wf-source" class="link" hidden>查看派工原文 ↗</button>
   <button id="wf-reload" class="link">重新载入</button>
  </footer>
+</dialog>
+<dialog id="take-edit" class="wf-popup" aria-labelledby="take-title">
+ <form id="take-form">
+  <div class="modal-head"><h2 id="take-title"></h2><button type="button" class="icon" data-dismiss aria-label="关闭接管设置">×</button></div>
+  <p id="take-explain"></p>
+  <div id="take-options"></div>
+  <div id="take-items"></div>
+  <div class="wf-footer"><small id="take-hint" role="status"></small><button class="link" data-dismiss type="button">取消</button><button class="control primary" id="take-apply"></button></div>
+ </form>
 </dialog>
 <dialog id="wf-picker" class="wf-popup" aria-labelledby="wf-picker-title">
  <div class="modal-head"><h2 id="wf-picker-title">选择会话</h2><button class="icon" data-dismiss aria-label="关闭会话选择">×</button></div>
@@ -340,7 +363,7 @@
   <small id="seat-source"></small>
   <label id="seat-option" hidden>使用预留工位<select id="seat-plan"></select></label>
   <label>显示名称<input id="seat-name" maxlength="55" required></label>
-  <label>工位简称 · 最多四个字<input id="seat-label" maxlength="4" placeholder="默认取名称前四个字"></label>
+  <label>工位简称 · 最多 12 个字符<input id="seat-label" maxlength="12" placeholder="留空使用建议简称"></label>
   <div id="seat-root">
    <label>分区 · 可输入新分区名<input id="seat-zone" list="seat-zones" maxlength="24" autocomplete="off" required></label>
    <datalist id="seat-zones"></datalist>

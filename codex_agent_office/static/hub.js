@@ -47,6 +47,12 @@
       mark.setAttribute('aria-hidden','true');
       card.append(mark,info,tail,make('span','›','arrow'));
       row.append(card);
+      if(p.count){
+        const intake=make('a','接管项目','intake-link');
+        intake.href='/p/'+p.key+'/?view=workflow&mode=live';
+        intake.setAttribute('aria-label','接管项目 '+p.name);
+        row.append(intake);
+      }
       if(p.kind==='manual'){
         const remove=make('button','移除','forget');
         remove.title='只移除手动添加的入口';

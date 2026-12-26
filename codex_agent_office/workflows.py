@@ -381,6 +381,8 @@ def checked(doc, available, prior):
                     priority=t["priority"],
                 )
             )
+            if "origin" in t:
+                tasks[-1]["origin"] = field(t, "origin", 112, True)
             if "plan" in t:
                 plan = plan_of(t["plan"], people)
                 tasks[-1]["plan"] = plan

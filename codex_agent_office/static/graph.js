@@ -3,13 +3,68 @@
 // Coordinates stay in diagram space. Panning and zooming never rewrite saved positions.
 const FlowGraph = (() => {
   const W=204, H=88, DX=342, DY=130;
-  const inks={assign:'#65d8b4',collaborate:'#8bc3ff',review:'#efc57c',report:'#beabff',notify:'#8cd4ff',asset:'#edc282'};
+  const inks={assign:'#65d8b4',collaborate:'#8bc3ff',review:'#efc57c',report:'#beabff',notify:'#8cd4ff',asset:'#edc282',
+    spawn:'#70dfbd',side:'#b6aeff',mail:'#efc57c'};
   const labels={assign:'派发',collaborate:'协作',review:'复核',report:'回报'};
-  const channels={notify:'通报',asset:'取件'};
+  const channels={notify:'通报',asset:'取件',spawn:'派出',side:'侧边',mail:'来信'};
   const $=id=>document.getElementById(id);
   const {esc}=Views;
 
+  // Real communication can be cyclic. Pack each connected team around its most
+  // connected desk, then fit unconnected desks in free columns, without inventing links.
+  function arrangeLive(doc){
+    const neighbors=new Map(doc.nodes.map(n=>[n.id,new Set()]));
+    for(const {from,to} of doc.routes){neighbors.get(from).add(to);neighbors.get(to).add(from)}
+    const degree=id=>neighbors.get(id).size;
+    const pending=new Set([...neighbors.keys()].sort((a,b)=>degree(b)-degree(a)));
+    const blocks=[];
+    for(const hub of pending){
+      pending.delete(hub);
+      const root={id:hub,kids:[]},queue=[root];
+      for(const item of queue){
+        for(const id of neighbors.get(item.id)){
+          if(!pending.delete(id)) continue;
+          const kid={id,kids:[]};item.kids.push(kid);queue.push(kid);
+        }
+      }
+      for(const item of queue.reverse()){
+        item.span=Math.max(1,item.kids.reduce((n,k)=>n+k.span,0));
+        item.depth=1+Math.max(0,...item.kids.map(k=>k.depth));
+      }
+      const sides=[{h:0,w:0,items:[]},{h:0,w:0,items:[]}];
+      for(const kid of root.kids.sort((a,b)=>b.span-a.span||b.depth-a.depth)){
+        const side=sides[0].h<=sides[1].h?sides[0]:sides[1];
+        side.items.push(kid);side.h+=kid.span;side.w=Math.max(side.w,kid.depth);
+      }
+      const w=1+sides[0].w+sides[1].w,h=Math.max(1,sides[0].h,sides[1].h);
+      const cells=[[hub,sides[0].w,(h-1)/2]];
+      function place(items,x,top,sign){
+        for(const node of items){
+          cells.push([node.id,x,top+(node.span-1)/2]);
+          place(node.kids,x+sign,top,sign);
+          top+=node.span;
+        }
+      }
+      sides.forEach((s,i)=>place(s.items,sides[0].w+(i?1:-1),(h-s.h)/2,i?1:-1));
+      blocks.push({cells,w,h});
+    }
+    const dx=308,dy=116;
+    const area=blocks.reduce((sum,b)=>sum+b.w*b.h,0);
+    const cols=Math.max(Math.ceil(Math.sqrt(area*.8)),...blocks.map(b=>b.w));
+    const heights=Array(cols).fill(0),byId=new Map(doc.nodes.map(n=>[n.id,n]));
+    for(const {cells,w,h} of blocks.sort((a,b)=>b.h-a.h||b.w-a.w)){
+      let top=Infinity,left=0;
+      for(let c=0;c<=cols-w;c++){
+        const y=Math.max(...heights.slice(c,c+w));
+        if(y<top){top=y;left=c}
+      }
+      heights.fill(top+h,left,left+w);
+      for(const [id,x,y] of cells) Object.assign(byId.get(id),{x:(left+x)*dx,y:(top+y)*dy});
+    }
+  }
+
   function arrange(doc) {
+    if(doc.channel==='live') return arrangeLive(doc);
     const outgoing=new Map(doc.nodes.map(n=>[n.id,[]]));
     const degree=new Map(doc.nodes.map(n=>[n.id,0]));
     for (const r of doc.routes) {
@@ -119,7 +174,7 @@ const FlowGraph = (() => {
     if(moving) byId.set(moving.id,moving);
     const nodes=[...byId.values()], pairs=new Set(doc.routes.map(r=>r.from+'/'+r.to));
     return doc.routes.map(r=>{
-      const count=r.records?.length??r.tasks.length;
+      const count=r.notes?.length??r.records?.length??r.tasks.length;
       return {r,...wire(byId.get(r.from),byId.get(r.to),pairs.has(r.to+'/'+r.from),nodes),
         label:(channels[r.kind]||labels[r.kind])+(count?' · '+count:''),width:count?68:50};
     });
@@ -139,6 +194,9 @@ const FlowGraph = (() => {
     const arrows=Object.entries(inks).map(([k,ink])=>
       '<marker id="wf-arrow-'+k+'" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0 0L10 5L0 10Z" fill="'+ink+'"/></marker>').join('');
     const transform=()=>{
+      world.classList.toggle('wf-compact',scale<.87);
+      world.classList.toggle('wf-small',scale<.63);
+      world.style.setProperty('--wf-title',Math.min(29,Math.max(15,14/scale))+'px');
       world.style.transform='translate('+left+'px,'+top+'px) scale('+scale+')';
       $('wf-zoom-level').textContent=Math.round(scale*100)+'%';
     };
@@ -207,11 +265,12 @@ const FlowGraph = (() => {
           outgoing.some(r=>r.to===selected)||incoming.some(r=>r.from===selected);
         const flags=(primary?' is-selected':'')+(near?' is-near':'')+(!incoming.length&&outgoing.length?' is-root':'');
         const data=doc.channel==='notify'?'<span>互通 <b>'+(incoming.length+outgoing.length)+'</b> 组</span><span>双向</span>':
-          '<span>'+(doc.channel==='asset'?'提供':'接收')+' <b>'+incoming.length+'</b></span><span>'+(doc.channel==='asset'?'取件':'发出')+' <b>'+outgoing.length+'</b></span>';
+          '<span>'+(doc.channel==='live'?'连入':doc.channel==='asset'?'提供':'接收')+' <b>'+incoming.length+'</b></span><span>'+
+          (doc.channel==='live'?'连出':doc.channel==='asset'?'取件':'发出')+' <b>'+outgoing.length+'</b></span>';
         return '<div class="wf-node'+flags+'" data-node="'+n.id+'" style="left:'+n.x+'px;top:'+n.y+'px;width:'+W+'px;height:'+H+'px">'+
           '<button class="wf-node-main" aria-label="'+(source&&n.id!==source?'连到':'查看节点')+text+'" title="'+text+' · '+esc(n.id)+'">'+
           '<span class="wf-node-live">'+actions.card(n.id)+'</span><span class="wf-node-flow">'+data+'</span></button>'+
-          '<button class="wf-port" aria-label="从'+text+'连线" title="拖到接收会话，或点此处再选目标">＋</button></div>';
+          (doc.channel==='live'?'':'<button class="wf-port" aria-label="从'+text+'连线" title="拖到接收会话，或点此处再选目标">＋</button>')+'</div>';
       }).join('');
       wires();
       if(refit || auto) fit();

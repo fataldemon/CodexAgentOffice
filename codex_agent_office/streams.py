@@ -6,7 +6,7 @@ import sqlite3
 from collections import deque
 from datetime import datetime
 
-from .project import stamp
+from .project import ID, stamp
 
 SIZE = 384 * 1024
 MAX_READ = 4 * 1024 * 1024
@@ -24,7 +24,7 @@ STATUSES = {
     "failed": "failed",
     "cancelled": "interrupted",
 }
-# Do not retain tool arguments, commands, tool outputs, hidden reasoning or operator prompts.
+# Do not retain raw tools, commands, hidden reasoning or operator prompts.
 DISPLAY = {
     "usermessage",
     "agentmessage",
@@ -168,6 +168,33 @@ def item_event(it, ts, turn, uid=""):
     return e
 
 
+ENVELOPE = re.compile(
+    r"<codex_delegation>\s*<source_thread_id>("
+    + ID
+    + r")</source_thread_id>\s*<input>(.*?)</input>\s*</codex_delegation>",
+    re.S,
+)
+
+
+def brief(text):
+    return plain(text.rsplit("## My request:", 1)[-1])[:260]
+
+
+def received(item, ts):
+    """Recognize only a delivered Codex message, never a mention in a chat or command."""
+    if (
+        item.get("type", "").replace("_", "").lower() != "functioncalloutput"
+        or item.get("name") != "send_message_to_thread"
+        or item.get("namespace") != "codex_app"
+    ):
+        return None
+    value = item.get("output")
+    match = ENVELOPE.fullmatch(value.strip()) if isinstance(value, str) else None
+    if match and (text := brief(clean(match[2]))):
+        return dict(sender=match[1], text=text, ts=ts)
+    return None
+
+
 def history_entries(db, tid, before=None, limit=50):
     """Use the per-thread index. Each request walks only a bounded number of item rows."""
     if not db:
@@ -217,8 +244,43 @@ class Feed:
         self.from_history = False
         self.running = None
         self.last_visible = None
+        self.request = None
+        self.inbox = {}
+        self.indexed_turn = None
+
+    def receive(self, item, ts):
+        note = received(item, ts)
+        if not note:
+            return
+        key = item.get("id") or (note["sender"], ts)
+        self.inbox[key] = note
+        if len(self.inbox) > 12:
+            del self.inbox[min(self.inbox, key=lambda k: self.inbox[k]["ts"])]
+
+    def context(self, db):
+        # Bounded, per-thread lookups also cover a long turn or a missing JSONL.
+        sql = """SELECT item_type,created_at_ms,item_json FROM thread_items
+            WHERE thread_id=? AND rollout_ordinal >= (
+                SELECT max(rollout_ordinal)-512 FROM thread_items WHERE thread_id=?)
+            AND item_type IN ('functionCallOutput','userMessage')
+            AND length(item_json)<65536 ORDER BY rollout_ordinal DESC LIMIT 32"""
+        for kind, ts, blob in db.execute(sql, (self.id, self.id)):
+            try:
+                item = json.loads(blob)
+                if kind == "userMessage":
+                    self.remember_request(visible_text(item), to_ts(ts))
+                else:
+                    self.receive(item, to_ts(ts))
+            except (ValueError, TypeError, AttributeError):
+                continue
+
+    def remember_request(self, text, ts):
+        if text and (not self.request or self.request["ts"] < ts):
+            self.request = dict(text=brief(text), ts=ts)
 
     def push(self, e):
+        if e["kind"] == "user":
+            self.remember_request(e["text"], e["ts"])
         if e["kind"] in ("message", "final", "user"):
             self.last_visible = e
         self.events.append(e)
@@ -278,6 +340,9 @@ class Feed:
                 return
             it = p.get("item") or p
             tag = it.get("type", "").lower().replace("_", "")
+            if tag == "functioncalloutput" and typ == "item_completed":
+                self.receive(it, ts)
+                return
             if typ == "item_started":
                 if tag in (
                     "commandexecution",
@@ -349,12 +414,17 @@ class Feed:
         if fresh:
             self.events.clear()
             self.last_visible = None
+            self.request = self.indexed_turn = None
+            self.inbox.clear()
             self.offset = 0
             self.from_disk = False
             self.set_turn("", "unknown", 0, 0)
         if changed and sig[1]:
             self.scan(path, sig, fresh)
         if db:
+            if self.indexed_turn != (indexed or ()):
+                self.context(db)
+                self.indexed_turn = indexed or ()
             if indexed:
                 key, state, start, stop = indexed
                 t = to_ts(stop or start)

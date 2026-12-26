@@ -11,6 +11,7 @@
   let details=null, detailEpoch=0, loadedAt=0, sceneRevision='', snapshot='', serverBoot=0;
   let pending=false, repeat=false, stopped=false, timer, toastTimer;
   let startInHall=new URLSearchParams(location.search).get('view')==='hall';
+  let projectActivity=false;
   let preview=[], position=0;
   let includeAttached=new URLSearchParams(location.search).get('side')==='1', hoverId='', hallRevision='';
   const current = () => index.get(selected);
@@ -67,22 +68,8 @@
       if (r.kind==='agent') counts.set(r.parent,(counts.get(r.parent)||0)+1);
     }
     for (const part of children.values()) part.sort(byRole);
-    // Blank attached sessions can share their parent's title. Preserve a unique
-    // suffix on every surface so adjacent duplicates remain distinguishable.
-    for (const part of children.values()) {
-      const names=part.map(r=>r.name);
-      part.forEach((r,i)=>{
-        if (names.indexOf(names[i])!==names.lastIndexOf(names[i])) {
-          r.name=r.name+' · '+r.id.slice(-6);
-          r.label=r.id.slice(-4);
-        } else if (r.kind==='attached' && !r.custom && r.title) {
-          const short=r.name.replace(/^(查找|查看|排查|查询|统计|寻找|定位|检查|评估|设计|了解|定调|编写|搜索|请问)\s*/,'');
-          r.label=(short||r.name).slice(0,4);
-        }
-      });
-    }
     if (typeof Projects!=='undefined') Projects.update(data.project,rows);
-    roots=rows.filter(t=>!t.parent).sort((a,b)=>a.rank-b.rank || a.id.localeCompare(b.id));
+    roots=rows.filter(t=>!t.parent).sort((a,b)=>data.sections.indexOf(a.zone)-data.sections.indexOf(b.zone)||a.rank-b.rank||a.id.localeCompare(b.id));
     zones=[...new Set([...data.sections,...roots.map(r=>r.zone)])].filter(z=>roots.some(t=>t.zone===z));
     if (current() && !current().parent && floor!=='live' && !floor.startsWith('team/') && current().zone!==floor) focusFloor(current(),true);
     const totals=[['执行中',rows.filter(t=>t.status==='active').length],['主会话',roots.length],
@@ -92,7 +79,7 @@
   function tree() {
     const q=$('query').value.trim().toLowerCase();
     const matches=r=>(filter==='all'||r.kind===filter||r.status===filter) &&
-      (!q || [r.name,r.nickname,r.title,r.summary,r.id,r.label].some(s=>s?.toLowerCase().includes(q)));
+      (!q || [r.name,r.nickname,r.title,r.summary,r.request,r.id,r.label].some(s=>s?.toLowerCase().includes(q)));
     const hits=rows.filter(matches), visible=new Set(), parents=new Set();
     const filtering=!!q || filter!=='all';
     for (const r of hits) {
@@ -110,8 +97,8 @@
         (open?'收起':'展开')+esc(r.name)+'" '+(filtering?'disabled':'')+'>'+(open?'▾':'▸')+'</button>':'<span class="spacer"></span>';
       const badge=branch.length?'<span class="number" title="下级会话数">'+branch.length+'</span>':
         r.kind==='attached'?'<small>侧</small>':'';
-      const hint=[r.name,kinds[r.kind],status[r.status],r.nickname,r.id].filter(Boolean).join(' · ');
-      const title=r.name+(r.kind==='agent' && r.nickname && r.nickname!==r.name?' · '+r.nickname:'');
+      const hint=[Views.caption(r),kinds[r.kind],status[r.status],r.nickname,r.id,Views.activity(r)].filter(Boolean).join(' · ');
+      const title=Views.caption(r);
       return '<div class="member '+(selected===r.id?'chosen':'')+(matches(r)?' match':'')+'" style="--depth:'+depth+'">'+arrow+
         '<button class="who" data-id="'+r.id+'" aria-current="'+(selected===r.id)+'" title="'+esc(hint)+'">'+lamp(r)+
         '<span class="name '+(depth?'sub':'')+'">'+(r.pinned?'<span class="pin-dot" title="Codex 已置顶">★ </span>':'')+esc(title)+'</span>'+badge+'</button></div>'+
@@ -160,7 +147,8 @@
       '>‹</button>'+(page+1)+' / '+pages+'<button class="icon" data-page="1" aria-label="下一页" '+(page===pages-1?'disabled':'')+'>›</button>');
     $('room-count').textContent=list.length+' 个工位 · '+list.filter(r=>r.status==='active').length+' 个执行中';
     $('live-floor').textContent=floor==='live'?'返回分区':'只看执行中';
-    const signature=JSON.stringify([selected,shown.map(t=>[t.id,t.name,t.label,t.status,counts.get(t.id)])]);
+    activity();
+    const signature=JSON.stringify([selected,shown.map(t=>[t.id,t.name,t.label,t.status,counts.get(t.id),Views.activity(t)])]);
     if (signature!==sceneRevision) {
       sceneRevision=signature;
       if (shown.length) Studio.draw($('scene'),shown,selected,counts,esc,status);
@@ -168,17 +156,21 @@
     }
   }
   function emptyProject() {
-    return '<div class="empty-project"><b>这里还没有主会话</b><p>在 Codex 的这个项目里开始新会话后，工位会自动出现。</p>'+
+    return '<div class="empty-project"><b>这里还没有主会话</b><p>仅复制项目文件不能恢复另一台电脑的会话。在本机 Codex 里开始新会话后，工位会自动出现。</p>'+
       '<div><button class="control" data-catalog>项目与侧边栏</button><button class="control" data-preseat>预留工位</button></div></div>';
   }
   function activity() {
-    const recent=rows.filter(r=>r.last && r.data!=='none').sort(byRecent).slice(0,16);
+    const recent=projectActivity?rows.filter(r=>r.last && r.data!=='none').sort(byRecent).slice(0,16):
+      floorItems().slice(page*6,page*6+6);
+    $('activity-title').textContent=projectActivity?'全项目动态':'本页工作';
+    $('activity-switch').textContent=projectActivity?'看本页工作':'全项目动态';
     setHtml('activity',recent.map(t=>{
-      const text=t.summary || t.recent || status[t.status];
+      const text=projectActivity?t.summary || t.recent || status[t.status]:Views.activity(t);
       return '<button class="feed-row" data-id="'+t.id+'" title="'+esc(t.name+' · '+text)+'"><time>'+date(t.last,'clock')+
-        '</time><b>'+lamp(t)+'<span class="clip">'+esc(t.name)+'</span></b><span class="clip">'+esc(text)+'</span></button>';
+        '</time><b>'+lamp(t)+'<span class="clip">'+esc(t.label)+'</span></b><span class="clip">'+esc(text)+'</span></button>';
     }).join('') || notice('等待会话消息。'));
   }
+  $('activity-switch').onclick=()=>{projectActivity=!projectActivity;activity();$('activity').scrollTop=0};
   // Keep each team on the same bench while balancing row widths. Assignment is
   // stable across status changes so live updates don't move a seat under the pointer.
   function benches() {
@@ -213,7 +205,7 @@
     hoverId=r.id;
     const head=[...ancestors(r),r].map(t=>t.name).join(' › ')+(r.nickname?' · '+r.nickname:'');
     setHtml('hall-peek',Studio.avatar(r)+'<div><div class="line"><b class="clip">'+esc(head)+'</b><span class="state '+r.status+'">'+
-      lamp(r)+status[r.status]+' · '+date(r.last)+'</span></div><div class="clip">'+esc(r.summary || r.recent || '暂无可读消息')+
+      lamp(r)+status[r.status]+' · '+date(r.last)+'</span></div><div class="clip">'+esc(Views.activity(r))+
       '</div></div><button class="control" data-id="'+r.id+'">查看详情 ›</button>');
   }
   function drawHall() {
@@ -229,11 +221,11 @@
       Usage.heat();
       return;
     }
-    const revision=JSON.stringify([selected,includeAttached,visible.map(r=>[r.id,r.status,r.name,r.label,r.zone,r.rank,r.parent])]);
+    const revision=JSON.stringify([selected,includeAttached,visible.map(r=>[r.id,r.status,r.name,r.label,r.zone,r.rank,r.parent,Views.activity(r)])]);
     if (hallRevision!==revision) {
       hallRevision=revision;
       const seat=r=>'<button class="hall-seat '+r.status+'" data-id="'+r.id+'" aria-pressed="'+(selected===r.id)+
-        '" title="'+esc(r.name+' · '+status[r.status])+'">'+Studio.desk(r)+'<span class="tag">'+lamp(r)+esc(r.label)+'</span></button>';
+        '" title="'+esc(Views.caption(r)+' · '+status[r.status]+'\n'+Views.activity(r))+'">'+Studio.desk(r)+'<span class="tag">'+lamp(r)+'<b>'+esc(r.label)+'</b></span></button>';
       const bench=g=>'<section style="--seats:'+g.list.length+'"><h3>'+esc(g.name)+'</h3><div>'+g.list.map(seat).join('')+'</div></section>';
       setHtml('hall-rows',benches().map(l=>'<div class="bench">'+l.groups.map(bench).join('')+'</div>').join(''));
     }
@@ -327,7 +319,6 @@
       serverBoot=data.boot;
       if (force || next!==snapshot) {
         organize(data);
-        activity();
         if (!current()) {
           const want=location.hash.slice(1);
           const first=index.get(want) || roots[0];
@@ -543,6 +534,7 @@
     if (typeof Workflow!=='undefined') Workflow.sync({index,selected,plans});
   }
   const sharedTools={
+    refresh:()=>poll(true),
     request,preview:(key,items)=>openAsset(key,false,items),
     visit(id) {
       if ($('hall').open) $('hall').close();

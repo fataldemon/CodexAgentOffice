@@ -54,6 +54,28 @@ def events(i, now):
         return dict(type="event_msg", timestamp=ts, payload=dict(type=kind, turn_id="trial", **fields))
 
     yield event(start, "task_started")
+    # Illustrate three different messages. None of them become planned work by default.
+    contacts = {
+        0: (1, "首页预览已经交付，等你复核。"),
+        1: (0, "请核对行程卡上每段步行时间的单位。"),
+        2: (1, "页面已预留夜班时刻的位置，数据更新后可以直接放入。"),
+    }
+    if i in contacts:
+        sender, text = contacts[i]
+        yield event(
+            start + 1,
+            "item_completed",
+            item=dict(
+                type="functionCallOutput",
+                name="send_message_to_thread",
+                namespace="codex_app",
+                id=f"demo-contact-{i}",
+                output=f"<codex_delegation><source_thread_id>{uid(sender)}</source_thread_id>"
+                f"<input>{text}</input></codex_delegation>",
+            ),
+        )
+    if i == 3:
+        yield event(start + 1, "user_message", message="请补充小屏幕下的地图检查记录。")
     for n in range(i + 2):
         counts = dict(input_tokens=8000, cached_input_tokens=2600, output_tokens=400, total_tokens=8400)
         yield event(

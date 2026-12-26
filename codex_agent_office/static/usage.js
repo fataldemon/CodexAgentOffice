@@ -494,7 +494,7 @@ const Usage = (()=>{
       $('seat-save').textContent=planned?'绑定并保存':'保存工位';
     };
     populate(r);
-    $('seat-source').textContent=id?(r.parent?'跟随 '+lineage(r)+'，':'')+'默认名称为「'+r.defaultName+'」。只调整办公室显示，保留 Codex 标题、父子关系和原有分工。':
+    $('seat-source').textContent=id?(r.parent?'跟随 '+lineage(r)+'，':'')+'建议简称「'+r.defaultLabel+'」来自'+r.defaultLabelSource+'。只调整办公室显示，保留 Codex 标题、父子关系和原有分工。':
       '先安排显示位置。新会话接入后，再由你指定它使用哪个预留工位。';
     $('seat-reset').hidden=!id && !plan;
     $('seat-reset').classList.remove('dropping');

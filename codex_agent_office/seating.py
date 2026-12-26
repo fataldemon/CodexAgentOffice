@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 from uuid import uuid4
 
+from .roles import LABEL_MAX, short, suggest
+
 PENDING = "待分组"
 
 
@@ -15,19 +17,21 @@ class Seating:
         except FileNotFoundError:
             self.choices = {}
 
-    def apply(self, rows):
+    def apply(self, rows, project=""):
+        suggest(rows, project, self.choices)
         for tid, row in rows.items():
             settings = self.choices.get(tid, {})
             row["defaultName"] = row["name"]
             row["defaultLabel"] = row["label"]
+            row["defaultLabelSource"] = row["labelSource"]
             row["defaultZone"] = row["zone"]
             row["defaultRank"] = row["rank"]
             row["custom"] = bool(settings)
             if settings:
                 row["name"] = settings.get("name") or row["name"]
-                row["label"] = settings.get("label") or (
-                    row["name"][:4] if settings.get("name") else row["label"]
-                )
+                if settings.get("label") or settings.get("name"):
+                    row["label"] = settings.get("label") or short(row["name"]) or row["label"]
+                    row["labelSource"] = "手动设置"
             if row["kind"] == "root":
                 row["zone"] = settings.get("zone") or row["zone"]
                 row["rank"] = settings.get("rank", row["rank"])
@@ -57,7 +61,7 @@ class Seating:
         if not isinstance(values, dict):
             raise ValueError
         change = {}
-        for k, limit in [("name", 55), ("label", 4), ("zone", 24)]:
+        for k, limit in [("name", 55), ("label", LABEL_MAX), ("zone", 24)]:
             value = values.get(k, "")
             if not isinstance(value, str) or len(value) > limit:
                 raise ValueError
@@ -84,7 +88,7 @@ class Seating:
         )
         if not fields.get("name") or not fields.get("zone") or "rank" not in fields:
             raise ValueError
-        fields.setdefault("label", fields["name"][:4])
+        fields.setdefault("label", short(fields["name"]) or fields["name"][:6])
         key = values.get("plan") or uuid4().hex
         if not isinstance(key, str) or (values.get("plan") and key not in self.plans):
             raise ValueError
@@ -112,3 +116,27 @@ class Seating:
         else:
             choices.pop(row["id"], None)
         self._commit(choices, plans)
+
+    def adjust(self, rows, edits):
+        """Apply only reviewed fields. Never rebind a reservation or rename a thread."""
+        if not isinstance(edits, dict) or not edits:
+            raise ValueError
+        choices = dict(self.choices)
+        for tid, values in edits.items():
+            row = rows.get(tid)
+            if not row or not isinstance(values, dict) or not values.keys() <= {"label", "zone"}:
+                raise ValueError
+            edited = self._fields(row, values)
+            current = dict(choices.get(tid, {}))
+            for field in values:
+                if field == "zone" and row["kind"] != "root":
+                    raise ValueError
+                if field in edited:
+                    current[field] = edited[field]
+                else:
+                    current.pop(field, None)
+            if current:
+                choices[tid] = current
+            else:
+                choices.pop(tid, None)
+        self._write(choices)

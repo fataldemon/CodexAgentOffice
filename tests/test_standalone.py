@@ -90,6 +90,8 @@ class StandaloneTests(unittest.TestCase):
         snap = self.request("/p/demo/api/overview")
         self.assertEqual(len(snap["threads"]), 8)
         self.assertEqual(sum(r["kind"] == "agent" for r in snap["threads"]), 3)
+        self.assertEqual(sum(len(r["inbox"]) for r in snap["threads"]), 3)
+        self.assertEqual(sum(bool(r["lastUserRequest"]) for r in snap["threads"]), 1)
         self.assertEqual(
             self.request("/p/demo/api/workflows")["saved"][0]["routes"][2]["tasks"][0]["state"],
             "waiting",

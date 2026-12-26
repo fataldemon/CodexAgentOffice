@@ -81,3 +81,71 @@ test('material providers can prepare together before the only integration team a
   tasks[1].t.plan.needs=['world'];
   assert.equal(A.stages(tasks),null);
 });
+
+const I=vm.runInNewContext(fs.readFileSync(path.join(__dirname,'..','codex_agent_office','static','intake.js'),'utf8')+
+  '\nIntake',{Views:{esc:String},FlowGraph:G});
+const sample=()=>new Map([
+  ['A',{id:'A',kind:'root',name:'Lead',zone:'Desk',lastUserRequest:{text:'check rollout',ts:10}}],
+  ['B',{id:'B',kind:'root',name:'Search',zone:'Desk',inbox:[
+    {sender:'A',text:'newest',ts:32},{sender:'A',text:'older',ts:25},{sender:'X',text:'outside',ts:44}]}],
+  ['C',{id:'C',kind:'agent',parent:'B',name:'test',zone:'Desk'}],
+  ['D',{id:'D',kind:'attached',parent:'C',name:'trace',zone:'Desk'}],
+  ['E',{id:'E',kind:'root',name:'Owner',zone:'Desk'}]
+]);
+test('observed channels, separate scopes and chronological requests do not create assignments',()=>{
+  const model=I.model(sample());
+  assert.equal(model.inbox.map(m=>m.text).join(','),'newest,older');
+  assert.equal(model.edges.map(e=>e.kind).sort().join(','),'mail,side,spawn');
+  assert.equal(I.diagram(model,'roots').nodes.length,3);
+  assert.equal(I.diagram(model,'roots').mailCount,2);
+  assert.equal(I.diagram(model,'roots').routes.length,1);
+  assert.match(I.diagram(model,'roots').name,/仅主会话/);
+  const team=I.diagram(model,'B');
+  assert.equal(team.mailCount,0);
+  assert.equal(team.nodes.length,3);
+  assert.equal(team.routes.length,2);
+  assert.equal(G.connections(I.diagram(model)).find(l=>l.r.kind==='mail').label,'来信 · 2');
+  assert.ok(model.edges.every(e=>!e.tasks.length));
+});
+test('no guessed lead or side-thread assignments; explicitly chosen parent and lead respect manual ownership',()=>{
+  const roster=sample(),plan={...doc('',[]),policy:{owners:{E:'author'}}};
+  const fresh=I.proposal(plan,roster,[...roster.keys()]);
+  assert.equal(fresh.nodes.length,5);
+  assert.equal(fresh.routes.length,0);
+  const graph=I.proposal(plan,roster,[...roster.keys()],'A',true);
+  assert.equal(graph.routes.map(r=>r.from+r.to).join(','),'AB,BC');
+  assert.equal(graph.routes.reduce((n,r)=>n+r.tasks.length,0),0);
+  assert.equal(plan.nodes.length,0);
+  const prior=doc('ABC',[['A','B'],['A','C']]);
+  assert.equal(I.proposal(prior,roster,['B','C'],'A',true).routes.length,0);
+});
+test('only the selected request is marked as recorded, even after a rename or a move',()=>{
+  const plan=doc('AB',[['A','B']]),data=I.model(sample()),first=I.candidates(plan,data);
+  assert.equal(first.length,3);
+  assert.equal(first[0].text,'newest');
+  assert.equal(first[2].from,'author');
+  assert.equal(first.filter(m=>m.reason).length,0);
+  plan.routes[0].tasks.push({origin:first[0].origin,title:'amended'});
+  const second=I.candidates(plan,data);
+  assert.equal(second[0].reason,'已登记');
+  assert.equal(second[1].reason,'');
+  plan.policy={owners:{B:'author'}};
+  assert.equal(I.candidates(plan,data)[1].reason,'已有指定派工方');
+});
+test('live layout packs disconnected teams and cycles without crossing node boxes',()=>{
+  for(const size of [0,1,7,10,20,64,150]){
+    const nodes=Array.from({length:size},(_,i)=>({id:String(i)})),routes=[];
+    for(let i=1;i<size;i++){
+      if(i%6) routes.push({from:String(Math.floor((i-1)/3)),to:String(i),tasks:[],kind:'spawn'});
+      if(i%7===0) routes.push({from:String(i),to:'0',tasks:[],kind:'mail'});
+    }
+    const live={channel:'live',nodes,routes};
+    G.arrange(live);
+    for(const n of nodes){
+      assert.ok(Number.isInteger(n.x)&&Number.isInteger(n.y));
+      for(const m of nodes) if(m!==n) assert.ok(Math.abs(n.x-m.x)>G.W||Math.abs(n.y-m.y)>G.H);
+    }
+    const box=G.bounds(live,G.connections(live));
+    assert.ok(box.width>0&&box.height>0);
+  }
+});
