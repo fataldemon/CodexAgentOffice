@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Office · 项目首页</title>
+<link rel="icon" href="/crest.svg">
+<link rel="stylesheet" href="/hub.css">
+<script defer src="/room.js"></script>
+<script defer src="/hub.js"></script>
+</head>
+<body>
+<header>
+ <div class="wrap bar">
+  <h1><img src="/crest.svg" alt="">Agent Office</h1>
+  <div class="scope"><i></i>仅本机</div>
+  <nav aria-label="工具">
+   <button id="reload" title="重新读取本机目录" aria-label="刷新项目"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M20 12a8 8 0 1 0-2.3 5.6"/></svg><span>刷新</span></button>
+   <button id="help">使用说明</button>
+   <button id="exit" title="停止本机服务" aria-label="停止本机服务"><svg viewBox="0 0 24 24"><path d="M12 2v10M6.6 5.6a8.5 8.5 0 1 0 10.8 0"/></svg></button>
+  </nav>
+ </div>
+</header>
+<main class="wrap">
+ <section class="intro">
+  <div>
+   <span class="eyebrow">CODEX　/　会话办公室</span>
+   <h2>打开项目办公室</h2>
+   <p>选一个本机项目，查看会话和子 Agent 的进度、用量与交付，或绘制工作分配图。</p>
+   <div class="actions">
+    <button class="primary" id="add">＋ 添加项目目录</button>
+    <a class="try" href="/p/demo/">体验示例 <span>↗</span></a>
+   </div>
+  </div>
+  <a class="model" href="/p/demo/" aria-label="进入青屿旅行示例办公室"><div id="room"></div></a>
+ </section>
+ <section class="workspaces" aria-labelledby="title">
+  <div class="line">
+   <h3 id="title">我的项目 <small id="total"></small></h3>
+   <label class="search">
+    <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6"/></svg>
+    <input type="search" id="search" aria-label="搜索项目或路径" placeholder="搜索项目或路径" autocomplete="off">
+   </label>
+  </div>
+  <div id="notice" role="status" hidden></div>
+  <div id="cards"><div class="placeholder">正在读取本机项目目录…</div></div>
+ </section>
+ <footer><span id="version">Agent Office</span> <span>只读 Codex 记录　·　不向会话发送指令</span></footer>
+</main>
+<dialog id="directory">
+ <button class="cancel" aria-label="关闭">×</button>
+ <h3>添加项目目录</h3>
+ <p>在资源管理器打开项目文件夹，按 Alt+D，再按 Ctrl+C 复制完整路径。也可以将文件夹拖到 AgentOffice.exe 上。</p>
+ <label class="entry">本机目录<input id="path" placeholder="D:\Projects\Example" autocomplete="off" spellcheck="false"></label>
+ <p class="hint">只在本机添加入口，已有项目直接打开。不会在所选目录写入文件，也不会新建 Codex 会话。</p>
+ <p id="error" role="alert" hidden></p>
+ <div class="bottom"><button class="cancel">取消</button><button class="primary" id="enter">进入办公室 →</button></div>
+</dialog>
+<dialog id="confirm">
+ <h3 id="confirm-title"></h3><p id="confirm-text"></p>
+ <div class="bottom"><button class="cancel">取消</button><button class="warn" id="accept"></button></div>
+</dialog>
+<dialog id="manual">
+ <button class="cancel" aria-label="关闭">×</button>
+ <h3>第一次使用</h3>
+ <p><b>01　连接本机 Codex</b>在 Codex 里打开项目并发起一次会话。办公室自动读取当前用户的本地项目目录，找不到时可手动添加。仅有云端记录时可以先体验示例。</p>
+ <p><b>02　看进度与成果</b>点项目进入全层俯瞰，再点工位查看会话、关联文件与子 Agent。示例直接展示分区和会话详情。点「工位用量」可定位持续消耗时段。折合积分是估算值，实际额度以账号显示为准。</p>
+ <p><b>03　安排工作</b>在「工作分配」里连接会话，设置负责人、前置任务和验收人。修改后点保存，只在此电脑生效。示例中的修改会在停止服务时清除。</p>
+ <p><b>04　数据与退出</b>设置按项目保存在当前用户的 <code>%LOCALAPPDATA%\CodexAgentOffice</code>。本工具独立运行，仅读取本地记录。不要公开转发端口或包含真实会话内容的截图。点首页右上角电源按钮退出服务。</p>
+ <div class="bottom"><a href="/p/demo/">进入示例 ↗</a><button class="primary cancel">知道了</button></div>
+</dialog>
+</body>
+</html>

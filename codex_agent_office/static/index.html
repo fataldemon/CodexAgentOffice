@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Office · Codex</title>
+<link rel="icon" href="/crest.svg">
+<link rel="stylesheet" href="/office.css">
+<link rel="stylesheet" href="/usage.css">
+<link rel="stylesheet" href="/projects.css">
+<link rel="stylesheet" href="/workflow.css">
+<script defer src="/room.js"></script>
+<script defer src="/details.js"></script>
+<script defer src="/usage.js"></script>
+<script defer src="/projects.js"></script>
+<script defer src="/graph.js"></script>
+<script defer src="/assignments.js"></script>
+<script defer src="/diagram.js"></script>
+<script defer src="/exchanges.js"></script>
+<script defer src="/workflow.js"></script>
+<script defer src="/office.js"></script>
+</head>
+<body>
+<header class="bar">
+ <button id="tree-toggle" class="icon mobile" aria-label="全部会话" type="button">☰</button>
+ <a href="/" title="返回项目首页" class="home-mark" aria-label="返回项目首页"><img src="/crest.svg" alt="" width="34" height="40"></a>
+ <button id="project-open" class="brand" title="项目与侧边栏"><b class="clip" id="project-name">Agent Office</b><small>项目与侧边栏 ▾</small></button>
+ <div id="totals"></div>
+ <div class="right">
+  <span id="connection" role="status">连接本机…</span>
+  <button id="wf-open" class="control wf-launch" hidden>工作分配</button>
+  <button id="usage-open" class="control usage-button">用量与成果</button>
+  <button id="refresh" class="icon" title="立即刷新" aria-label="立即刷新">↻</button>
+  <button id="about" class="icon" title="数据与本地服务" aria-label="数据与本地服务">ⓘ</button>
+ </div>
+</header>
+<div id="warning" role="alert" hidden></div>
+<main>
+ <aside class="directory" aria-label="项目会话目录">
+  <div class="tree-head">
+   <div class="line"><h2>项目会话</h2><button id="expand" class="link">展开全部</button><button id="hide-tree" class="icon mobile" aria-label="收起目录">×</button></div>
+   <label class="search"><svg width="16" height="16" viewBox="0 0 20 20"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 12l6 6" stroke="currentColor" stroke-width="2"/></svg><input id="query" type="search" placeholder="查组名、任务、会话 ID" aria-label="查找会话"></label>
+   <div class="switch" id="filters"><button data-filter="all" aria-pressed="true">全部</button><button data-filter="active">执行中</button><button data-filter="agent">子 Agent</button><button data-filter="attached" title="只看侧边会话，保留上级路径">侧边</button></div>
+  </div>
+  <div id="tree"></div>
+  <footer id="tree-footer"></footer><button id="seating" class="link">安排工位</button>
+ </aside>
+ <section class="middle" aria-label="办公室">
+  <div class="workspace">
+   <div class="room-head">
+    <div class="line"><select id="zone" aria-label="选择分区"></select><div class="right" id="paging"></div></div>
+    <div class="line"><span class="muted" id="room-count"></span><div class="right"><button class="link" id="live-floor">只看执行中</button><button class="link" id="hall-toggle">全层俯瞰 ⤢</button></div></div>
+   </div>
+   <div class="stage"><div id="scene"></div></div>
+   <div class="legend"><span><i class="lamp active"></i>执行中</span><span><i class="lamp idle"></i>本轮结束</span><span><i class="lamp quiet"></i>待核</span><span><i class="lamp interrupted"></i>中断</span><span>上标为子 Agent 数</span></div>
+  </div>
+  <section class="pulse"><div class="line"><h2>最新动态</h2><small>按最近事件排序</small></div><div id="activity"></div></section>
+ </section>
+ <aside id="detail" aria-label="会话详情">
+  <div id="identity"></div>
+  <div class="quick-links"><button id="quick-usage">查看自身用量</button><button id="seat-open" class="link">安排工位</button></div>
+  <nav id="tabs" aria-label="查看会话内容"><button data-tab="overview" aria-pressed="true">概览</button><button data-tab="children">成员</button><button data-tab="work">成果</button><button data-tab="timeline">记录</button></nav>
+  <div id="content"><p class="empty">正在读取本机的项目会话…</p></div>
+ </aside>
+</main>
+<button class="scrim" id="scrim" aria-label="关闭目录"></button>
+<dialog id="hall" aria-label="全层俯瞰">
+ <div class="modal-head">
+  <div class="line"><a href="/" title="返回项目首页" class="home-mark" aria-label="返回项目首页"><img src="/crest.svg" width="23" height="28" alt=""></a><button id="hall-project" title="项目与侧边栏"><b class="clip" id="hall-name">全层俯瞰</b><span>项目与侧边栏 ▾</span></button><h2>全层俯瞰</h2><small id="hall-total"></small><small id="hall-sync" role="status"></small></div>
+  <div class="right"><button id="wf-hall" class="control wf-launch" hidden>工作分配</button><button id="hall-unplaced" class="control awaiting" hidden>待分组</button><button id="hall-cost" class="control" aria-pressed="false">工位用量</button><button id="hall-usage" class="control usage-button">用量与成果</button><button id="hall-attached" class="control" aria-pressed="false">显示侧边会话</button><button class="icon" data-dismiss aria-label="退出俯瞰">×</button></div>
+ </div>
+ <div id="hall-key" hidden>
+  <select id="hall-window" aria-label="工位用量时段"></select><b>自身折合积分</b>
+  <span>低</span><i></i><span>高</span><span class="explain">按本层可见工位比较 · 不含下级</span>
+  <span id="heat-summary"></span><small>点工位看明细</small>
+ </div>
+ <div id="hall-scroll"><div id="hall-wrap"><div id="hall-wall"></div><div id="hall-rows"></div></div></div>
+ <footer id="hall-peek"></footer>
+</dialog>
+<dialog id="workflow" aria-labelledby="wf-title">
+ <header class="wf-top">
+  <div class="wf-brand">
+   <svg width="29" height="29" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+    <rect x="1.8" y="10" width="8" height="8" rx="2"/><rect x="18.5" y="2" width="7.5" height="7.5" rx="2"/><rect x="18.5" y="18.5" width="7.5" height="7.5" rx="2"/>
+    <path d="M10 14h4V7q0-1.3 1.3-1.3h3M14 14v7q0 1.3 1.3 1.3h3"/>
+   </svg>
+   <div><h2 id="wf-title">工作分配</h2><span class="clip" id="wf-project"></span></div>
+  </div>
+  <div class="wf-file">
+   <select id="wf-choose" aria-label="切换分工方案"></select>
+   <button id="wf-new" class="control">新建</button>
+   <button class="icon" id="wf-manage" aria-label="管理分工方案" title="重命名、另存副本或删除">···</button>
+  </div>
+  <div class="wf-actions">
+   <span id="wf-status" role="status"></span>
+   <span class="wf-history"><button id="wf-undo" aria-label="撤销" title="撤销 Ctrl+Z">↶</button><button id="wf-redo" aria-label="重做" title="重做 Ctrl+Y">↷</button></span>
+   <button class="control primary" id="wf-save" title="保存到本机 Ctrl+S">保存</button>
+   <button class="icon" id="wf-close" aria-label="关闭分工方案">×</button>
+  </div>
+ </header>
+ <div class="wf-tools">
+  <div class="switch" id="wf-modes"><button data-wmode="graph" aria-pressed="true">分工图</button><button data-wmode="list">任务表</button><button data-wmode="order" title="查看交接顺序及卡点">交接顺序</button><button data-wmode="notify" hidden>双向通报</button><button data-wmode="asset" hidden>资产取件</button></div>
+  <div class="wf-build">
+   <button class="control" id="wf-policy">派工范围</button>
+   <button class="control" id="wf-add">＋ 会话</button>
+   <button class="control" id="wf-connect">＋ 连线</button>
+   <button class="control" id="wf-task">＋ 任务</button>
+  </div>
+  <div id="wf-peers" class="wf-build" hidden>
+   <button class="control" id="wf-new-peer">＋ 记录</button>
+   <button class="control" id="wf-peer-list">往来清单</button>
+   <button class="control" id="wf-album" hidden>定位图册</button>
+  </div>
+  <span class="wf-divider"></span>
+  <span class="wf-counts" id="wf-count"></span>
+  <span class="wf-local"><i></i>本地编排 · 不发送指令</span>
+ </div>
+ <div id="wf-error" role="alert" hidden></div>
+ <div id="wf-body">
+  <section id="wf-map" aria-label="会话关系图">
+   <div id="wf-canvas">
+    <div id="wf-world">
+     <svg id="wf-lines" xmlns="http://www.w3.org/2000/svg" aria-label="有向连线"></svg>
+     <div id="wf-cards"></div>
+    </div>
+   </div>
+   <div class="wf-empty" id="wf-empty" hidden></div>
+   <div class="wf-zoom">
+    <button id="wf-minus" aria-label="缩小">−</button><button id="wf-zoom-level" title="适应画布">100%</button><button id="wf-plus" aria-label="放大">＋</button>
+    <button id="wf-fit">适应</button><button id="wf-layout">自动排列</button>
+   </div>
+   <div class="wf-key" id="wf-key"></div>
+   <button id="wf-connect-note" hidden></button>
+  </section>
+  <section id="wf-list" aria-label="分工方案任务表" hidden>
+   <div class="wf-searchline">
+    <label class="search"><input type="search" aria-label="搜索任务" placeholder="搜索任务、说明或会话" id="wf-query"></label>
+    <select id="wf-filter" aria-label="筛选任务状态"></select>
+   <select id="wf-owner" aria-label="按发起、负责或验收会话筛选"></select>
+   </div>
+   <div id="wf-list-body"></div>
+  </section>
+  <section id="wf-order" aria-label="交接顺序" hidden></section>
+  <aside id="wf-inspector" aria-label="分工方案详情"></aside>
+ </div>
+ <footer class="wf-bottom">
+  <span id="wf-tip"></span>
+  <button id="wf-export" class="link" title="导出完整分工图和任务摘要到本机" disabled>导出图</button>
+  <button id="wf-peer-rules" class="link" hidden>通报与取件约定 ↗</button>
+  <button id="wf-source" class="link" hidden>查看派工原文 ↗</button>
+  <button id="wf-reload" class="link">重新载入</button>
+ </footer>
+</dialog>
+<dialog id="wf-picker" class="wf-popup" aria-labelledby="wf-picker-title">
+ <div class="modal-head"><h2 id="wf-picker-title">选择会话</h2><button class="icon" data-dismiss aria-label="关闭会话选择">×</button></div>
+ <div class="wf-searchline">
+  <label class="search"><input type="search" id="wf-find" aria-label="搜索分工方案会话" placeholder="查名称、分区、上级或会话 ID"></label>
+  <select id="wf-kind" aria-label="筛选会话类型"><option value="all">全部会话</option><option value="placed">图中会话</option><option value="root">主会话</option><option value="agent">子 Agent</option><option value="attached">侧边会话</option><option value="plan">预留工位</option><option value="author">项目负责人</option></select>
+ </div>
+ <div id="wf-picker-body"></div>
+ <div class="wf-footer"><small id="wf-picker-hint"></small><button id="wf-join" class="control primary">加入关系图</button></div>
+</dialog>
+<dialog id="wf-entry" class="wf-popup" aria-labelledby="wf-entry-title">
+ <form id="wf-entry-form">
+  <div class="modal-head"><h2 id="wf-entry-title"></h2><button type="button" class="icon" data-dismiss aria-label="关闭编辑">×</button></div>
+  <div class="wf-fields">
+   <div class="wf-pair">
+    <div><span>发起会话</span><button type="button" id="wf-from"></button></div>
+    <button type="button" class="icon" id="wf-swap" aria-label="交换两端" title="交换发起和接收会话">⇄</button>
+    <div><span>接收会话 · 负责人</span><button type="button" id="wf-to"></button></div>
+   </div>
+   <div class="wf-purpose"><label for="wf-relation">关系</label><select id="wf-relation"></select><small id="wf-pair-tip"></small></div>
+   <div id="wf-guidance" class="wf-notice" hidden></div>
+   <div id="wf-job">
+    <label>任务名称<input id="wf-job-title" maxlength="120" placeholder="例如，核对对话界面的实机画面" autocomplete="off"></label>
+    <div class="wf-job-meta"><label>任务进度<select id="wf-state"></select></label><label>优先级<select id="wf-priority"></select></label></div>
+    <label>任务说明<textarea id="wf-notes" rows="3" maxlength="4096" placeholder="要完成什么、注意事项、交接范围"></textarea></label>
+    <label>验收与回报<textarea id="wf-accept" rows="2" maxlength="2048" placeholder="要看哪些成果、验收结果、待解决的问题"></textarea></label>
+    <div class="wf-job-meta">
+     <label>交给谁验收<select id="wf-reviewer"></select></label>
+     <label>资源安排<select id="wf-pace"><option value="any">未指定</option><option value="parallel">可并行准备</option><option value="serial">共用资源串行</option></select></label>
+    </div>
+    <label class="wf-check"><input type="checkbox" id="wf-signoff">涉及项目负责人审定</label>
+    <details id="wf-needs"><summary>前置任务</summary><div id="wf-prereqs"></div></details>
+    <label>等谁交什么<textarea id="wf-handoff" rows="2" maxlength="1024" placeholder="例如，界面组先交尺寸，等实机窗口空出后接入"></textarea></label>
+    <label>当前卡点<input id="wf-blocker" maxlength="512" placeholder="没有卡点可留空"></label>
+   </div>
+   <p class="wf-fault" id="wf-entry-error" role="alert" hidden></p>
+  </div>
+  <div class="wf-footer"><small>只修改分工方案，不会唤醒或指挥会话。</small><button type="button" data-dismiss class="control">取消</button><button type="submit" class="control primary" id="wf-apply">确定</button></div>
+ </form>
+</dialog>
+<dialog id="wf-peer-form" class="wf-popup" aria-labelledby="wf-peer-title">
+ <form id="wf-peer-editor">
+  <div class="modal-head"><h2 id="wf-peer-title">组间通报</h2><button type="button" class="icon" data-dismiss aria-label="关闭往来编辑">×</button></div>
+  <div class="wf-fields">
+   <section id="wf-index" hidden>
+    <label>从本项目图册查件<input type="search" id="wf-lookup" autocomplete="off" placeholder="输入编号、物件名或维护组"></label>
+    <div id="wf-matches"></div>
+   </section>
+   <div class="wf-pair">
+    <div><span id="wf-side-a"></span><button type="button" id="wf-peer-from"></button></div>
+    <button type="button" class="icon" id="wf-peer-swap" aria-label="交换双方">⇄</button>
+    <div><span id="wf-side-b"></span><button type="button" id="wf-peer-to"></button></div>
+   </div>
+   <label>主题<input id="wf-peer-subject" maxlength="120" autocomplete="off" required></label>
+   <div class="wf-job-meta"><label><span id="wf-code-label">场号</span><input id="wf-code" maxlength="160" autocomplete="off"></label>
+    <label>稿次或实际版本<input id="wf-peer-version" maxlength="180" autocomplete="off" placeholder="填实际使用的版本"></label>
+   </div>
+   <p class="wf-notice" id="wf-index-match" hidden></p>
+   <label><span id="wf-ask-label"></span><textarea id="wf-peer-ask" rows="2" maxlength="2048"></textarea></label>
+   <label><span id="wf-reply-label"></span><textarea id="wf-peer-reply" rows="2" maxlength="2048"></textarea></label>
+   <p class="wf-fault" id="wf-peer-error" hidden></p>
+  </div>
+  <div class="wf-footer"><small>仅记录资料往来，不发消息、不增加任务、不改上级。</small><button type="button" data-dismiss class="control">取消</button><button type="submit" class="control primary">记入方案</button></div>
+ </form>
+</dialog>
+<dialog id="wf-policy-popup" class="wf-popup" aria-labelledby="wf-policy-title">
+ <div class="modal-head"><h2 id="wf-policy-title">派工范围</h2><button class="icon" data-dismiss aria-label="关闭派工范围">×</button></div>
+ <div class="wf-policy-top">
+  <label>统筹会话<select id="wf-lead"></select></label>
+  <p id="wf-policy-hint"></p>
+  <div class="wf-searchline">
+   <label class="search"><input id="wf-rule-query" type="search" placeholder="搜索接收方或派工人" aria-label="搜索接收方或派工人"></label>
+   <select id="wf-rule-filter" aria-label="派工筛选"><option value="">全部会话</option><option value="custom">单独指定</option><option value="author">项目负责人直管</option><option value="agent">子 Agent</option><option value="attached">侧边会话</option></select>
+  </div>
+ </div>
+ <div id="wf-policy-body"></div>
+ <div class="wf-footer"><small>只调整本方案的建议，不改原会话和已登记任务。</small><button id="wf-policy-default" class="link">恢复默认</button><button id="wf-policy-apply" class="control primary">应用范围</button></div>
+</dialog>
+<dialog id="wf-review" class="wf-popup" aria-labelledby="wf-review-title">
+ <form id="wf-review-form">
+  <div class="modal-head"><h2 id="wf-review-title">回报与验收</h2><button class="icon" type="button" data-dismiss aria-label="关闭回报">×</button></div>
+  <div class="wf-fields">
+   <p class="wf-notice" id="wf-review-route"></p>
+   <div class="wf-job-meta">
+    <label>本次记录<select id="wf-verdict"><option value="review">收到回报，待复核</option><option value="returned">退回原组</option><option value="verified">复验通过</option><option value="author">待项目负责人审定</option><option value="done">确认完成</option></select></label>
+    <label>版本或批次<input id="wf-version" maxlength="120" placeholder="如 04i 第二稿"></label>
+   </div>
+   <label>结论和依据<textarea id="wf-reason" required rows="4" maxlength="2048" placeholder="证据、帧号、未通过的原因和复验要求"></textarea></label>
+   <label>关联接收方的成果（可选）<select id="wf-proof"></select></label>
+   <div class="wf-btns"><button class="link" type="button" id="wf-proof-open" disabled>预览所选成果</button><small>保存文件引用和修改时间，原件请按版本留存。</small></div>
+  </div>
+  <div class="wf-footer"><small>追加一条本机记录，保留此前的验收依据。</small><button type="button" data-dismiss class="control">取消</button><button type="submit" class="control primary">记入任务</button></div>
+ </form>
+</dialog>
+<dialog id="wf-prompt" class="wf-popup" aria-labelledby="wf-prompt-title">
+ <form id="wf-prompt-form">
+  <div class="modal-head"><h2 id="wf-prompt-title"></h2><button type="button" class="icon" data-dismiss aria-label="关闭提示">×</button></div>
+  <div class="wf-fields">
+   <p id="wf-prompt-text"></p>
+   <label id="wf-name-wrap">分工方案名称<input type="text" maxlength="80" id="wf-name" autocomplete="off" placeholder="输入分工方案名称"></label>
+   <textarea id="wf-plain" aria-label="任务文本" rows="7" readonly hidden></textarea>
+  </div>
+  <div class="wf-footer" id="wf-prompt-actions"></div>
+ </form>
+</dialog>
+<dialog id="wf-outputs" class="wf-popup" aria-labelledby="wf-outputs-title">
+ <div class="modal-head"><h2 id="wf-outputs-title">会话成果</h2><button class="icon" data-dismiss aria-label="关闭会话成果">×</button></div>
+ <div id="wf-results"></div>
+ <div class="wf-footer" id="wf-output-actions"></div>
+</dialog>
+<dialog id="projects" aria-label="项目与侧边栏">
+ <div class="modal-head"><div class="line"><a href="/" title="返回项目首页" class="home-mark" aria-label="返回项目首页"><img src="/crest.svg" width="23" height="28" alt=""></a><h2>项目与侧边栏</h2></div><div class="right"><a class="control" href="/">项目首页</a><button class="icon" id="projects-refresh" title="刷新侧边栏" aria-label="刷新侧边栏">↻</button><button class="icon" data-dismiss aria-label="关闭项目与侧边栏">×</button></div></div>
+ <div class="catalog-controls">
+  <label class="search"><input id="project-query" type="search" placeholder="搜索名称、路径、会话或 ID" aria-label="搜索侧边栏"></label>
+  <div class="switch" id="project-tabs"></div>
+ </div>
+ <div id="project-body"></div>
+ <footer id="project-foot">本机 Codex · 项目按主会话计数，子 Agent 和侧边会话跟随原会话。</footer>
+</dialog>
+<dialog id="usage" aria-label="用量与成果">
+ <div class="modal-head">
+  <div class="line"><a href="/" title="返回项目首页" class="home-mark" aria-label="返回项目首页"><img src="/crest.svg" width="23" height="28" alt=""></a><h2>用量与成果</h2><small id="usage-sync">读取中…</small></div>
+  <div class="right"><button id="usage-help" class="link">统计口径</button><button id="usage-refresh" class="icon" aria-label="刷新用量">↻</button><button class="icon" data-dismiss aria-label="关闭用量">×</button></div>
+ </div>
+ <div id="usage-scroll">
+  <div id="usage-top">
+   <div class="line period-row"><div class="switch" id="periods"></div><button id="usage-csv" class="control" title="导出所选时段的全部会话">导出 CSV</button></div>
+   <div id="usage-cards"></div>
+   <div id="coverage" class="muted"></div>
+   <div id="attention"><span>近 30 分钟</span><b id="alert-count">核对近期活动…</b><div id="alert-names"></div><button id="usage-review" class="link" aria-pressed="false">筛选提示</button><button id="usage-interval" class="link" aria-pressed="false" title="所选时段内，连续请求至少 20 分钟且中途未答复或分享，按段内折合积分排序">回看长时消耗</button></div>
+  </div>
+  <div id="usage-table">
+   <div class="usage-filters">
+    <label class="search"><input type="search" id="usage-query" placeholder="搜索组名、昵称、任务或 ID" aria-label="搜索用量"></label>
+    <select id="usage-filter" aria-label="筛选用量"><option value="all">全部会话</option><option value="active">执行中</option><option value="agent">子 Agent</option><option value="attached">侧边会话</option><option value="review">需复核</option><option value="interval">长时消耗</option></select>
+    <select id="usage-sort" aria-label="用量排序"><option value="team">本组用量优先</option><option value="own">自身用量优先</option><option value="recent">近 30 分钟优先</option><option value="calls">请求次数优先</option><option value="interval" hidden>段内用量优先</option></select>
+    <button id="usage-expand" class="link">展开成员</button>
+   </div>
+   <div class="cost-row cost-head"><span>会话 / 工位</span><span>含下级积分</span><span>自身积分与 Token</span><span>下级子 Agent</span><span>近 30 分钟</span><span id="proof-heading">时段内成果线索</span><span></span></div>
+   <div id="cost-list"><p class="empty">核对用量明细…</p></div>
+  </div>
+ </div>
+ <footer class="usage-foot">点会话看积分拆分与同期证据。含下级包括自身、子 Agent 和侧边会话。* 表示部分明细缺失。表中「—」表示无可用数据。</footer>
+</dialog>
+<dialog id="charge" aria-labelledby="charge-title">
+ <div class="modal-head"><div><h2 id="charge-title"></h2><small id="charge-place"></small></div><button data-dismiss class="icon" aria-label="关闭消耗明细">×</button></div>
+ <div id="charge-body">
+  <div id="charge-meters"></div>
+  <section class="block" id="charge-interval" hidden>
+   <div class="line"><h3>持续请求且未见答复或分享的时段</h3><button id="interval-toggle" class="link">只看该段文件</button></div>
+   <p id="interval-detail"></p>
+  </section>
+  <section class="block"><div class="line"><h3>最新进度</h3><small id="charge-recent"></small></div><p id="charge-latest"></p></section>
+  <section class="block" id="charge-files" hidden><h3>同期更新的关联文件</h3><small>取自最近一份专项回报和近期查看的图片，时间为磁盘修改时间。其他组也可能参与制作。</small><div id="charge-clues"></div></section>
+  <section class="block"><h3 id="charge-range">所选时段的答复、分享和改动 · 最近 16 条</h3><div id="charge-proof"></div></section>
+ </div>
+ <footer class="asset-actions"><button id="charge-rank" class="control">用量排行</button><button class="control" id="charge-go">查看工位</button><a class="control primary" id="charge-origin">打开原会话 ↗</a></footer>
+</dialog>
+<dialog id="method" aria-label="统计口径">
+ <div class="modal-head"><h2>统计口径</h2><button class="icon" data-dismiss aria-label="关闭统计口径">×</button></div>
+ <div class="help">
+  <h3>折合积分与账号额度</h3>
+  <p>按 <a href="https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business" target="_blank" rel="noreferrer">OpenAI 标准速度费率表 ↗</a>（2026-12-26 核对）统一折算。以 GPT-6.3 Astra 为例，每百万未命中输入、缓存输入、输出分别为 200、10、1,000 积分。缓存命中只算一次。未计快速模式倍率、额外媒体或工具费用。折合量不等于实际扣款，无法从共享周额度反推出某组的精确占比。</p>
+  <h3>哪些请求算在这里</h3>
+  <p>本机可读记录按请求归属到具体会话，剔除分支已有累计值和重复快照。只剩累计索引、缺失拆分、费率未知的部分不计入项目积分。累计指现存用量明细覆盖的区间。账号用量取最近一次项目请求附带的共享快照，包括其他项目和应用，可能有延迟。</p>
+  <h3>什么情况提示复核</h3>
+  <p>最近半小时的三个 10 分钟时段均有请求，首末跨度至少 20 分钟，最近一笔在 5 分钟内，合计至少 10 次请求和 10 折合积分。仍在执行且这半小时未见最终答复、本地文件分享或完成出图时，提示「持续消耗，待查」。有文件改动会单独提示，有近期专项回报和同期关联文件会标为「有回报与文件」。查看图片本身不抵消提醒。此处始终看最近半小时。</p>
+  <h3>成果线索如何理解</h3>
+  <p>「回看长时消耗」同时覆盖在跑和已结束的会话。按所选时段，找出每个会话在没有最终答复、文件分享或完成出图时，折合积分最高的一段连续请求。连续指相邻请求相隔不超过 10 分钟，首末相距至少 20 分钟，合计至少 10 次请求和 10 折合积分。点入看这段的改动、关联文件，以及后来有没有分享。文件编辑、编译和研究期间也可能有较长间隔。</p>
+  <p>答复与分享按可见消息计数，改动按记录到的文件路径去重，失败为操作失败事件。文件不一定由分享者制作。脚本、编译器、外部软件写出的文件可能未登记，长时间研究也可能暂时没有文件。请点进原会话复核。办公室不会自动中断、派工或修改会话。</p>
+ </div>
+</dialog>
+<dialog id="seat-planning" aria-label="新会话与工位">
+ <div class="modal-head"><h2>新会话与工位</h2><button class="icon" data-dismiss aria-label="关闭工位安排">×</button></div>
+ <div id="seat-board">
+  <p>在 Codex 的本项目中新建会话后，办公室会自动接入。子 Agent 和侧边会话跟随上级，无需分配。</p>
+  <section class="block"><div class="line"><h3>待分组</h3><small id="pending-count"></small></div><div id="pending-list"></div></section>
+  <section class="block"><div class="line"><h3>预留工位</h3><button class="control" id="reserve-new">＋ 预留工位</button></div>
+   <small>可以提前定好名称、分区和顺序。新会话出现后，点「安排」选择预留工位。预留不会启动任务或消耗额度。</small>
+   <div id="reserved-list"></div>
+  </section>
+  <section class="block"><h3>已分组的主会话</h3><div id="assigned-list"></div></section>
+ </div>
+</dialog>
+<dialog id="seat-editor" aria-labelledby="seat-title">
+ <div class="modal-head"><h2 id="seat-title">安排工位</h2><button data-dismiss class="icon" aria-label="关闭工位设置">×</button></div>
+ <form id="seat-form">
+  <small id="seat-source"></small>
+  <label id="seat-option" hidden>使用预留工位<select id="seat-plan"></select></label>
+  <label>显示名称<input id="seat-name" maxlength="55" required></label>
+  <label>工位简称 · 最多四个字<input id="seat-label" maxlength="4" placeholder="默认取名称前四个字"></label>
+  <div id="seat-root">
+   <label>分区 · 可输入新分区名<input id="seat-zone" list="seat-zones" maxlength="24" autocomplete="off" required></label>
+   <datalist id="seat-zones"></datalist>
+   <label>区内顺序 · 小号在前<input id="seat-rank" type="number" min="1" max="1000" required></label>
+  </div>
+  <small id="seat-hint">新主会话自动进入「待分组」。子 Agent 和侧边会话跟随上级。设置按项目保存在本机。</small>
+  <p id="seat-warning" role="alert"></p>
+  <div class="asset-actions"><button type="button" id="seat-reset" class="control">恢复默认</button><button type="submit" id="seat-save" class="control primary">保存工位</button></div>
+ </form>
+</dialog>
+<dialog id="viewer" aria-labelledby="viewer-title">
+ <div class="modal-head"><h2 id="viewer-title"></h2><button class="icon" data-dismiss aria-label="关闭预览">×</button></div>
+ <div id="viewer-body"></div><footer id="viewer-footer"></footer>
+</dialog>
+<dialog id="settings" aria-label="数据与本地服务">
+ <div class="modal-head"><h2>数据与本地服务</h2><button data-dismiss class="icon" aria-label="关闭说明">×</button></div>
+ <div class="help">
+ <h3>项目与侧边栏</h3><p>点左上角项目名切换本机项目，查看置顶、最近、项目外或当前项目的侧边会话。侧边栏只读，与 Codex 共用会话 ID。云端对话不在本机记录中。侧边会话和子 Agent 跟随上级，每个工位单独统计。点「打开原会话」转到 Codex。</p>
+ <h3>状态如何更新</h3><p>前台约每 2 秒读取本机记录，后台约每 10 秒检查一次。最后事件超过 10 分钟的未结束任务标为「待核」，可能仍在运行。结束表示一轮会话结束，请根据交付证据和负责人复核确认验收。</p>
+  <h3>可见内容</h3><p>只展示本项目的可见消息、工具摘要、用量记录、改动文件和已定位的成果。历史记录有缺失时以可读取的片段为准。图片若仅来自查看记录，会单独标注。网页预览不执行脚本。服务只监听本机，关闭页面不会停止其他会话。</p>
+  <h3>用量与工位</h3><p>用量索引和工位设置按项目分开保存在本机。工位用量按所选时段的自身积分着色，颜色表示可见工位之间的用量差别。点工位看明细和原会话。预留工位不会创建会话或派工。</p>
+ <a class="control" href="/">项目首页与添加目录</a><button class="control" id="stop">停止办公室本地服务</button>
+ </div>
+</dialog>
+<div id="toast" hidden role="status"></div>
+</body>
+</html>

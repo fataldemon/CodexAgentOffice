@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "codex-agent-office"
+dynamic = ["version"]
+description = "A local visual workspace for Codex sessions, project teams and evidence"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+thumbnails = ["Pillow>=10"]
+build = ["pyinstaller>=6.11,<7", "wheel"]
+
+[project.scripts]
+agent-office = "codex_agent_office.launch:run"
+
+[tool.setuptools]
+packages = ["codex_agent_office"]
+include-package-data = false
+
+[tool.setuptools.dynamic]
+version = {attr = "codex_agent_office.__version__"}
+
+[tool.setuptools.package-data]
+codex_agent_office = ["static/*.html", "static/*.css", "static/*.js", "static/*.svg"]
+
+[tool.ruff]
+line-length = 104
+target-version = "py310"

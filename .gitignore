@@ -1,0 +1,27 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+build/
+dist/
+*.spec
+.pytest_cache/
+.ruff_cache/
+.coverage
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+# No user state or Codex data in the repository.
+.codex/
+.agent-office/
+*.sqlite*
+*.db
+*.jsonl
+*.log
+seats.json
+folders.json
+profile.json
+project-profile.json
+examples.json
+.env*
