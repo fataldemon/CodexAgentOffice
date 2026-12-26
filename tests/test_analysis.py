@@ -180,6 +180,7 @@ class BriefingTests(unittest.TestCase):
         self.assertNotIn("给你支付回执", p.prompt())
         data = self.submit(p, reply(p))
         self.assertEqual(data["records"][MAIN]["relations"][0]["from"], CHILD)
+        self.assertEqual(data["records"][MAIN]["relations"][0]["phase"], "recent")
         self.assertIn(CHILD, data["records"])
         office = Office(self.f.dir, self.f.lib, local=self.o.storage)
         people = {t["id"]: t for t in office.snapshot()["threads"]}
@@ -188,6 +189,35 @@ class BriefingTests(unittest.TestCase):
         self.assertNotEqual(people[MAIN]["labelSource"], "Codex 分析")
         self.assertNotIn("evidence", people[MAIN]["insight"])
         self.assertEqual(office.analysis.records, self.a.records)
+
+    def test_window_shift_preserves_unseen_requests_without_promoting_old_work(self):
+        p = self.packet()
+        refs = {e["kind"]: ref for ref, e in p.evidence.items() if e["target"] == MAIN}
+        first = reply(p)
+        first["relations"] = [
+            relation(refs["user"]),
+            dict(relation(refs["mail"], "notify"), phase="history"),
+        ]
+        self.submit(p, first)
+        for n in range(2):
+            samples = {key: [] for key in p.ids}
+            samples[MAIN] = [dict(kind="user", text="本周复核发货清单", ts=T + 20 + n, sender=None)]
+            newer = self.a.pending = Packet(p.rows, samples)
+            self.assertNotIn("给你支付回执", newer.prompt())
+            self.assertNotIn("两次扣款", newer.prompt())
+            data = self.submit(newer, reply(newer))
+            links = data["records"][MAIN]["relations"]
+            self.assertEqual([r["phase"] for r in links], ["uncertain", "history"])
+            self.assertTrue(all(r["retained"] for r in links))
+            self.assertEqual(links[0]["proof"], p.evidence[refs["user"]])
+        # If the old proof is actually included again, use the reviewer's current judgement.
+        same = self.packet()
+        now = reply(same)
+        now["relations"] = [relation(refs["user"])]
+        current = self.submit(same, now)["records"][MAIN]["relations"]
+        self.assertEqual(len(current), 1)
+        self.assertNotIn("retained", current[0])
+        self.assertEqual(current[0]["phase"], "recent")
 
     def test_manual_priorities_collisions_and_revert(self):
         choices = Seating(self.o.storage)

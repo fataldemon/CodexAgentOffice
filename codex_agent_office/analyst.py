@@ -167,6 +167,9 @@ class Analysis:
             if not packet.ids.keys() <= office.items.keys():
                 raise ValueError("分析期间会话目录发生变化，请重新选择。")
             records = dict(self.records)
+            sampled = {k: [] for k in packet.ids}
+            for proof in packet.evidence.values():
+                sampled[proof["target"]].append(proof)
             for tid in packet.ids:
                 if tid in packet.empty and records.get(tid, {}).get("duty"):
                     # Missing logs must not erase a prior summary.
@@ -174,13 +177,16 @@ class Analysis:
                 data = results.get(tid) or dict(
                     label="", tags=[], duty="", recent="", relations=[], evidence=[]
                 )
-                # A one-seat refresh has no evidence about unselected senders.
-                # Preserve those edges locally, without putting their text in the request.
-                prior = [
-                    r
-                    for r in records.get(tid, {}).get("relations", [])
-                    if r["from"] not in packet.ids and r["from"] != "author"
-                ]
+                # An omitted sender is outside the scope of this review. An older
+                # excerpt can also fall out of the bounded window between reviews.
+                # Neither case authorizes silently erasing a link or resending its text.
+                prior = []
+                for link in records.get(tid, {}).get("relations", []):
+                    if link["from"] not in packet.ids and link["from"] != "author":
+                        prior.append(link)
+                    elif link["proof"] not in sampled[tid]:
+                        phase = "history" if link["phase"] == "history" else "uncertain"
+                        prior.append(dict(link, phase=phase, retained=True))
                 data = dict(data, relations=data["relations"] + prior)
                 records[tid] = dict(data, at=now, updated=packet.rows[tid]["updated"], method=origin)
             self.publish(office, records, self.enabled)

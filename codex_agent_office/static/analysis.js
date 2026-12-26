@@ -5,6 +5,7 @@ const CodexReview=(()=>{
   const kinds={assign:'交办',subtask:'子任务线索',notify:'通报',asset:'取件',report:'回报',uncertain:'待核'};
   const phases={recent:'近期安排',history:'历史记录',uncertain:'时效待核'};
   const sources={user:'用户要求',mail:'会话来信',final:'公开答复',message:'进度消息',plan:'原分工'};
+  const originLabel=r=>sources[r.proof.kind]+(r.retained?' · 本次未覆盖的旧依据':'');
   const editable=r=>['assign','subtask','notify','asset'].includes(r.kind);
   // Only suggest direct sources for the current selection. Do not recursively select a whole team.
   function counterparts(chosen,roster,reference=[]){
@@ -35,7 +36,7 @@ const CodexReview=(()=>{
       if(seen.has(key))continue;
       seen.add(key);
       ensure(graph,r.from);ensure(graph,r.to);
-      const proof=(r.proof.ts?Views.date(r.proof.ts,'full')+' · ':'')+sources[r.proof.kind];
+      const proof=(r.proof.ts?Views.date(r.proof.ts,'full')+' · ':'')+originLabel(r);
       const detail='【'+phases[r.phase]+' · '+kinds[r.kind]+'】'+r.note+'\n依据　'+proof+'（请回原会话核对）';
       if(peer){
         peer.links.push({id:uid(),from:r.from,to:r.to,title:r.title,example:false,code:'',version:'',ask:detail,reply:''});
@@ -125,6 +126,7 @@ const CodexReview=(()=>{
         (editable(r)?'<input type="checkbox" aria-label="选择'+esc(r.title)+'" data-link="'+i+'" '+(checked.has(i)?'checked':'')+'>':'')+
         '<div><b>'+pair(r)+'</b><small>'+esc(kinds[r.kind])+' · '+esc(phases[r.phase])+'</small></div></div>'+
         '<div><b>'+esc(r.title)+'</b><p>'+esc(r.note)+'</p>'+
+        (r.retained?'<small class="cr-stale">本次摘录未覆盖旧依据，已保留供核对。</small>':'')+
         (conflict(r)?'<small class="cr-stale">'+esc(conflict(r))+' 此项仅可逐条勾选。</small>':'')+'</div><div class="cr-view">'+
         toggle(key,1)+(ctx.roster.has(r.to)?link(ctx.roster.get(r.to),'原会话 ↗','link'):'')+'</div>'+
         (expanded.has(key)?'<div class="cr-proofs">'+evidence(r.proof)+'</div>':'')+'</article>';
@@ -315,7 +317,7 @@ const CodexReview=(()=>{
       }
       lines.push([],['来源','接收方','往来类别','时效','事项','说明','依据类型','依据时间']);
       for(const r of links)lines.push([name(r.from),name(r.to),kinds[r.kind],phases[r.phase],r.title,r.note,
-        sources[r.proof.kind],r.proof.ts?date(r.proof.ts,'full'):'']);
+        originLabel(r),r.proof.ts?date(r.proof.ts,'full'):'']);
       const cell=x=>'"'+String(x??'').replace(/^(\s*[=+\-@])/,"'$1").replace(/"/g,'""')+'"';
       const blob=new Blob(['\ufeff'+lines.map(line=>line.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
       const a=document.createElement('a');

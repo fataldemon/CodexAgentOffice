@@ -198,3 +198,10 @@ test('two different direct requests share a route without merging their tasks',(
   assert.equal(doc.nodes[0].name,'项目负责人');
   assert.ok(doc.routes[0].tasks[0].notes.includes('近期安排'));
 });
+test('a manually included older link carries its review caveat to the draft',()=>{
+  const link={...suggestion('assign'),phase:'uncertain',retained:true};
+  const task=Review.draft([link],desks,uid).routes[0].tasks[0];
+  assert.equal(task.state,'recorded');
+  assert.match(task.notes,/时效待核/);
+  assert.match(task.notes,/本次未覆盖的旧依据/);
+});
