@@ -1,5 +1,5 @@
 /* Desk roles, project intake and observed relationships share the office palette. */
-.tag b{font:inherit;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.22}
+.tag b{font:inherit;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.22;text-wrap:balance}
 .seat .tag{padding:3px clamp(3px,1cqw,9px);max-width:122%;min-width:max(48%,42px);flex-shrink:0;justify-content:center;gap:4px}
 .seat{width:18%}
 .hall-seat .tag{max-width:99%;padding:3px 5px;gap:4px}

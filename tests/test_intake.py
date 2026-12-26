@@ -73,6 +73,28 @@ class Labels(unittest.TestCase):
         self.assertEqual(rows[MAIN]["label"], "搜索结果")
         self.assertEqual(rows[CHILD]["label"], "设计规范")
 
+    def test_conversational_titles_do_not_end_at_a_modifier_or_polite_trailer(self):
+        titles = [
+            "查找 Web 可用的 SVG 字体",
+            "之前会议里讨论的订单结算规则的原文在哪里 帮我找一下",
+            "评估与最终版本的匹配度",
+            "查找《产品手册：初版》更新说明",
+            "检查顾客邮箱的有效期",
+            "请你编写第二份配送报告",
+        ]
+        rows = self.seats.apply({str(i): desktop(str(i), t) for i, t in enumerate(titles)})
+        self.assertEqual(
+            [r["label"] for r in rows.values()],
+            [
+                "Web SVG 字体",
+                "订单结算规则",
+                "最终版本的匹配度",
+                "更新说明",
+                "顾客邮箱的有效期",
+                "配送报告",
+            ],
+        )
+
     def test_untitled_agent_path_and_unnamed_work(self):
         rows = self.seats.apply(
             {
