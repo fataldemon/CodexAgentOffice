@@ -149,12 +149,17 @@ class Takeover(unittest.TestCase):
         self.log(MAIN)
         self.log(NEW, cwd=str(self.root / "another"))
         path = self.log(NOTE, attached_thread_parent_id=MAIN)
+        # The standalone fixture dates session_meta at runtime, so use the same clock for events.
+        start = json.loads(path.read_text(encoding="utf8").splitlines()[0])["timestamp"]
         with path.open("ab") as f:
+            f.write(item(start - 30, "functionCallOutput", **message(MAIN, "来自分叉前")))
             f.write(
-                item(T + 3, "functionCallOutput", **message(MAIN, "请核对\n交付表 password=redacted"))
+                item(
+                    start + 3, "functionCallOutput", **message(MAIN, "请核对\n交付表 password=redacted")
+                )
             )
-            f.write(item(T + 4, "functionCallOutput", **message(NEW, "other-project")))
-            f.write(item(T + 5, "functionCallOutput", **message(NOTE, "self-link")))
+            f.write(item(start + 4, "functionCallOutput", **message(NEW, "other-project")))
+            f.write(item(start + 5, "functionCallOutput", **message(NOTE, "self-link")))
         space = self.server.workspace(self.key)
         rows = {r["id"]: r for r in space.snapshot()["threads"]}
         actual = rows[NOTE]
@@ -168,7 +173,7 @@ class Takeover(unittest.TestCase):
         with path.open("ab") as f:
             f.write(
                 event(
-                    T + 7,
+                    start + 7,
                     "user_message",
                     message="# Files mentioned by the user:\n\n## My request:\n检查价格",
                 )

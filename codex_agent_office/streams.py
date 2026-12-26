@@ -443,6 +443,12 @@ class Feed:
                         if not self.last_visible or self.last_visible["ts"] < event["ts"]:
                             self.last_visible = event
                         break
+        # A copied prefix from before the fork is context, not this seat's assignment.
+        if row.get("created"):
+            earliest = row["created"] - 2
+            if self.request and self.request["ts"] < earliest:
+                self.request = None
+            self.inbox = {k: m for k, m in self.inbox.items() if m["ts"] >= earliest}
         self.version += 1
         self.signature = sig
 

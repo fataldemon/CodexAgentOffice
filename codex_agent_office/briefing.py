@@ -76,29 +76,62 @@ def history(db, tid):
                 continue
 
 
+BLOCK = 4 * 1024 * 1024
+TAIL = 12 * 1024 * 1024
+LOOKBACK = 128 * 1024 * 1024
+MAX_LINE = 280000
+
+
+def public_events(row, lines, only_requests=False):
+    feed = Feed(row["id"])
+    for line in lines:
+        if len(line) > MAX_LINE or b'"event_msg"' not in line[:130]:
+            continue
+        if only_requests and not any(
+            marker in line
+            for marker in (b'"user_message"', b'"UserMessage"', b'"userMessage"', b"<codex_delegation>")
+        ):
+            continue
+        feed.read_line(line)
+        while feed.events:
+            event = feed.events.popleft()
+            if event["kind"] in KIND and (not only_requests or event["kind"] == "user"):
+                yield event
+    yield from (dict(kind="mail", **v) for v in feed.inbox.values())
+
+
 def log_messages(row, path):
-    """When an index stops at the fork, sample public events directly from the rollout."""
+    """Read the head and tail, recovering requests buried by recent media in long turns."""
     if not path:
         return
     try:
         with path.open("rb") as file:
-            size = file.seek(0, 2)
-            tail = max(0, size - 12 * 1024 * 1024)
-            ranges = [(0, min(tail, 1024 * 1024)), (tail, size - tail)]
-            for start, count in ranges:
-                if not count:
-                    continue
+            size = end = file.seek(0, 2)
+            # A fork can have an index containing only the parent's turns.
+            # Media can push recent user messages far beyond the normal tail.
+            limit = TAIL if row["kind"] == "agent" else LOOKBACK
+            recent = set()
+            carry = b""
+            while end and size - end < limit:
+                older = size - end >= TAIL
+                if older and len(recent) >= 2:
+                    break
+                start = max(0, end - BLOCK)
                 file.seek(start)
-                feed = Feed(row["id"])
-                for line in file.read(count).splitlines():
-                    if b'"event_msg"' not in line[:130] or len(line) > 280000:
-                        continue
-                    feed.read_line(line)
-                    while feed.events:
-                        event = feed.events.popleft()
-                        if event["kind"] in KIND:
-                            yield event
-                yield from (dict(kind="mail", **v) for v in feed.inbox.values())
+                lines = (file.read(end - start) + carry).split(b"\n")
+                # Keep split lines intact, capping the carry even for multi-MiB images.
+                carry = lines.pop(0)[: MAX_LINE + 1] if start else b""
+                for event in public_events(row, lines, older):
+                    if event["kind"] == "user" and event["ts"] >= row["created"] - 2:
+                        value = excerpt(event["text"], 150)
+                        if value:
+                            recent.add(value)
+                    yield event
+                end = start
+            if end:
+                file.seek(0)
+                head = file.read(min(end, 1024 * 1024))
+                yield from public_events(row, head.split(b"\n"))
     except OSError:
         return
 

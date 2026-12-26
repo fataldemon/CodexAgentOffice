@@ -10,6 +10,7 @@ import time
 import unittest
 from unittest.mock import patch, MagicMock
 
+from codex_agent_office import briefing
 from codex_agent_office.briefing import Packet, excerpt, sample
 from codex_agent_office.office import Office
 from codex_agent_office.seating import Seating
@@ -124,6 +125,51 @@ class BriefingTests(unittest.TestCase):
         self.assertIn("按上次决定接续", packet.prompt())
         self.assertNotIn("伪造消息", packet.prompt())
         self.assertNotIn("不该出现在包中", packet.prompt())
+
+    def test_long_turn_recovers_split_user_requests_and_mail_after_media(self):
+        self.f.rollout.write_bytes(
+            item(T, "UserMessage", text="首条要求")
+            + b"0" * 4000
+            + b"\n"
+            + item(T + 4, "UserMessage", text="停止处理运费")
+            + item(T + 5, "FunctionCallOutput", **message(CHILD, "同事交接报价表"))
+            + item(T + 6, "UserMessage", text="只负责订单差额")
+            + b"x" * 3003
+            + b"\n"
+            + item(T + 7, "AgentMessage", text="对照中")
+        )
+        with patch.multiple(briefing, BLOCK=512, TAIL=1024, LOOKBACK=6144):
+            row = desktop(MAIN, "继续", created=T)
+            events = list(briefing.log_messages(row, self.f.rollout))
+            texts = [x["text"] for x in sample(row, events, {MAIN, CHILD})]
+        self.assertEqual(
+            texts, ["首条要求", "停止处理运费", "同事交接报价表", "只负责订单差额", "对照中"]
+        )
+
+    def test_long_turn_has_a_hard_limit_and_inherited_requests_do_not_become_tasks(self):
+        self.f.rollout.write_bytes(
+            item(T - 50, "UserMessage", text="继承来的安排")
+            + item(T - 40, "FunctionCallOutput", **message(CHILD, "之前的来信"))
+            + b"x" * 1100000
+            + b"\n"
+            + item(T + 1, "UserMessage", text="在本次回读范围之外")
+            + b"x" * 4500
+            + b"\n"
+            + item(T + 2, "AgentMessage", text="已收件")
+        )
+        with patch.multiple(briefing, BLOCK=512, TAIL=1024, LOOKBACK=2048):
+            row = desktop(MAIN, "另一个项目", created=T)
+            events = list(briefing.log_messages(row, self.f.rollout))
+            texts = [x["text"] for x in sample(row, events, {MAIN, CHILD})]
+        self.assertEqual(texts, ["已收件"])
+        feed = briefing.Feed(MAIN)
+        self.f.rollout.write_bytes(
+            item(T - 50, "UserMessage", text="继承来的安排")
+            + item(T - 40, "FunctionCallOutput", **message(CHILD, "之前的来信"))
+        )
+        feed.update(dict(row, _file=self.f.rollout, updated=T), None, T)
+        self.assertIsNone(feed.request)
+        self.assertEqual(feed.inbox, {})
 
     def test_direction_scope_and_types_come_from_evidence(self):
         p = self.packet()
