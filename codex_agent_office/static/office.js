@@ -9,7 +9,7 @@
   let rows=[], index=new Map(), children=new Map(), counts=new Map(), zones=[], roots=[], plans={};
   let selected='', tab='overview', floor='', page=0, filter='all', work='all', record='all', heroKey='';
   let details=null, detailEpoch=0, loadedAt=0, sceneRevision='', snapshot='', serverBoot=0;
-  let pending=false, repeat=false, stopped=false, timer, toastTimer;
+  let pending=false, repeat, stopped=false, timer, toastTimer;
   let startInHall=new URLSearchParams(location.search).get('view')==='hall';
   let projectActivity=false;
   let preview=[], position=0;
@@ -33,9 +33,9 @@
     $('toast').hidden=false;
     toastTimer=setTimeout(()=>$('toast').hidden=true,2700);
   }
-  async function request(path,post=false,body=null,prefix=Views.prefix) {
+  async function request(path,post=false,body=null,prefix=Views.prefix,timeoutMs=10000) {
     const controller = new AbortController();
-    const timeout=setTimeout(()=>controller.abort(),10000);
+    const timeout=setTimeout(()=>controller.abort(),timeoutMs);
     try {
       const res=await fetch(prefix+path,{cache:'no-store',signal:controller.signal,
         ...(post?{method:'POST',headers:{'X-Office':'local','Content-Type':'application/json'},
@@ -79,7 +79,8 @@
   function tree() {
     const q=$('query').value.trim().toLowerCase();
     const matches=r=>(filter==='all'||r.kind===filter||r.status===filter) &&
-      (!q || [r.name,r.nickname,r.title,r.summary,r.request,r.id,r.label].some(s=>s?.toLowerCase().includes(q)));
+      (!q || [r.name,r.nickname,r.title,r.summary,r.request,r.id,r.label,r.insight?.duty,r.insight?.label,
+        r.insight?.tags.join(' ')].some(s=>s?.toLowerCase().includes(q)));
     const hits=rows.filter(matches), visible=new Set(), parents=new Set();
     const filtering=!!q || filter!=='all';
     for (const r of hits) {
@@ -303,7 +304,16 @@
   }
   async function poll(force=false) {
     if (stopped) return;
-    if (pending) { repeat=repeat||force;return }
+    if (pending) {
+      if (!force) return;
+      // Callers that changed labels need the scan that starts *after* their write.
+      if (!repeat) {
+        let finish;
+        const ready=new Promise(resolve=>{finish=resolve});
+        repeat={ready,finish};
+      }
+      return repeat.ready;
+    }
     pending=true;
     clearTimeout(timer);
     if (force) $('refresh').classList.add('busy');
@@ -353,10 +363,11 @@
       $('hall-sync').title=$('warning').hidden?'按本机记录刷新':$('warning').textContent;
       $('hall-sync').classList.toggle('off',$('connection').classList.contains('off'));
       $('refresh').classList.remove('busy');
-      if (!stopped) {
-        if (repeat) {repeat=false;poll(true)}
-        else timer=setTimeout(()=>poll(),document.hidden?10000:2000);
-      }
+      if (repeat) {
+        const next=repeat;
+        repeat=null;
+        next.finish(poll(true));
+      } else if (!stopped) timer=setTimeout(()=>poll(),document.hidden?10000:2000);
     }
   }
 

@@ -19,6 +19,7 @@ from urllib.parse import urlsplit, parse_qs
 
 from .evidence import Library, SafePage, TYPES
 from . import __version__
+from .analyst import Analysis
 from .project import HOME, ID, Directory, read_db, stamp
 from .streams import Feed, clean, plain
 from .meter import Meter, WINDOWS, start_at
@@ -48,6 +49,8 @@ PUBLIC = {
     "graph.js",
     "intake.js",
     "intake.css",
+    "analysis.js",
+    "analysis.css",
     "assignments.js",
     "exchanges.js",
     "diagram.js",
@@ -77,6 +80,7 @@ class Office:
         self.dir = directory
         self.storage = local
         self.seating = Seating(local)
+        self.analysis = Analysis(local)
         self.flows = WorkspaceFlows(local)
         self.clock = clock
         self.meter = Meter(local, clock)
@@ -156,6 +160,7 @@ class Office:
                     row["_request"] = feed.request["text"]
             if read_directory:
                 self.seating.apply(self.rows, self.dir.name)
+                self.analysis.decorate(self.rows)
             for key, row in self.rows.items():
                 feed = self.feeds[key]
                 data = feed.summary(row, now)
@@ -180,7 +185,7 @@ class Office:
                 data["reports"] = len(log)
                 data["reportTitle"] = log[0]["title"] if log else ""
                 data["reportKind"] = log[0]["kind"] if log else ""
-                data["revision"] = str(feed.version) + "-" + str(st) + "-" + data["status"]
+                data["revision"] = str(feed.version) + "-" + str(st) + "-" + data["status"] + self.analysis.revision
                 items[key] = dict(**{k: v for k, v in row.items() if not k.startswith("_")}, **data)
             if self.items != items:
                 self.seq += 1
@@ -407,6 +412,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.fail()
         if part == "/api/workflows" and self.command in ("GET", "HEAD"):
             return self.send(office.workflows())
+        if part == "/api/analysis" and self.command in ("GET", "HEAD"):
+            if office.dir.key in (DEMO, INBOX):
+                return self.fail(403)
+            office.refresh()
+            return self.send(office.analysis.status(office))
         if self.command == "POST":
             if (
                 self.headers.get("Origin") != "http://" + host
@@ -431,6 +441,18 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(dict(error=str(exc)), code=400)
             if not office:
                 return self.fail()
+            if part == "/api/analysis":
+                if office.dir.key in (DEMO, INBOX):
+                    return self.fail(403)
+                try:
+                    n = int(self.headers.get("Content-Length", 0))
+                    if not 1 < n <= 2 * 1024 * 1024:
+                        return self.fail(400)
+                    body = json.loads(self.rfile.read(n))
+                    office.refresh()
+                    return self.send(office.analysis.change(office, body))
+                except ValueError as exc:
+                    return self.send(dict(error=str(exc)), code=400)
             if part == "/api/workflows":
                 try:
                     n = int(self.headers.get("Content-Length", 0))
@@ -676,6 +698,8 @@ class Server(ThreadingHTTPServer):
             return self.instances[key]
 
     def server_close(self):
+        for workspace in getattr(self, "instances", {}).values():
+            workspace.analysis.cancel()
         super().server_close()
         if getattr(self, "demo", None):
             self.demo.close()

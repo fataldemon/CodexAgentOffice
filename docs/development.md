@@ -24,6 +24,7 @@ python -B -X utf8 -m codex_agent_office --port 17740 --no-browser
 | `streams.py`、`meter.py`、`evidence.py` | 可见事件、用量增量索引、项目内证据 |
 | `roles.py`、`seating.py`、`workflows.py` | 简称建议、本地工位、分工、修订冲突与可选文档适配 |
 | `static/intake.js` | 项目接管、实时关系、批量校对和受用户选择控制的任务登记 |
+| `briefing.py`、`analyst.py`、`static/analysis.js` | 项目内摘录、按需调用 Codex、结果校验、职责和独立草稿 |
 | `demo.py` | 在临时目录构造虚拟数据，用同一接口演示完整流程 |
 | `static/` | 首页、工位、用量、任务表、分工图和导出 |
 
@@ -34,6 +35,10 @@ python -B -X utf8 -m codex_agent_office --port 17740 --no-browser
 首页 `/` 只请求项目摘要。项目地址 `/p/<key>/` 使用规范化目录路径的稳定标识，相同项目在不同标签中共享本地方案。各项目目录独立，`demo` 专用于示例，`inbox` 表示未归入项目的会话。切换目录不会启动新进程。只读访问真实 SQLite 时使用 URI 的 `mode=ro`。目录版本变更后会重新发现最新状态库。没有状态库时，从 `sessions/YYYY/MM/DD/rollout-*.jsonl` 的首条元数据和可用的 `session_index.jsonl` 建立内存目录。
 
 ## 回归与发布
+
+项目级 `/api/analysis` 用 `preview` 固定输入，返回临时编号和预览令牌。`run` 需要同一令牌、本机检测到的 CLI 和显式用量确认。`import` 使用同一证据校验。调用遵循 [Codex 非交互模式](https://learn.chatgpt.com/docs/non-interactive-mode)，在独立临时目录用标准输入和 JSON Schema，指定只读、临时会话并关闭搜索、子 Agent、应用、钩子、图像查看与生成、目标和 shell 工具。使用当前 CODEX_HOME 的登录，忽略用户配置和继承的 API 环境变量。所需选项不可用时，改用手动导入。测试替换进程边界，不请求在线推理。
+
+输入抽取走本机历史库的首尾窗口。历史不全时补读 JSONL 头尾的可见事件。每批最多 28 个有依据的会话，按条目长度提前分批。原始会话 ID 与关系方向留在本机。模型仅用证据编号分类。整次分析完整校验后写入 `analysis.json`，不会改工位设置或已有工作流。
 
 测试使用临时项目和虚构的会话、证据与用量，无需真实 Codex 账号。JS 测试使用 Node 18+ 内置的测试运行器。
 

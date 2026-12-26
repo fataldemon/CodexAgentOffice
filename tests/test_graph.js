@@ -149,3 +149,52 @@ test('live layout packs disconnected teams and cycles without crossing node boxe
     assert.ok(box.width>0&&box.height>0);
   }
 });
+
+const Review=vm.runInNewContext(fs.readFileSync(path.join(__dirname,'..','codex_agent_office','static','analysis.js'),'utf8')+
+  '\nCodexReview',{Views:{date:()=> 'mock date'},Intake:I});
+const desks=new Map(['one','two','three'].map(id=>[id,{name:id}]));
+test('supplementary scope suggests direct sources once, without selecting them or crossing projects',()=>{
+  const selected=new Set(['three','side']);
+  const roster=new Map([
+    ['one',{inbox:[{sender:'indirect'}]}],['indirect',{}],['two',{}],['source',{}],
+    ['three',{kind:'agent',parent:'one',inbox:[{sender:'two'},{sender:'two'},{sender:'outside'}]}],
+    ['side',{kind:'attached',parent:'indirect'}]
+  ]);
+  const extra=Review.counterparts(selected,roster,[{kind:'assign',from:'source',to:'three'}]);
+  assert.deepEqual([...extra],['one','two','source']);
+  assert.deepEqual([...selected],['three','side']);
+});
+let serial=0;
+const uid=()=>String(++serial);
+const suggestion=(kind,from='one',to='two',title='核对订单')=>({
+  from,to,title,note:'只记录来信',kind,phase:'recent',proof:{kind:'mail',ts:1712345000}
+});
+test('semantic results need explicit inclusion and cannot mark acceptance or appoint a lead',()=>{
+  const doc=Review.draft([suggestion('assign'),suggestion('assign'),suggestion('report'),
+    suggestion('uncertain'),suggestion('assign','unknown'),suggestion('assign','two'),
+    suggestion('subtask','two','three')],desks,uid);
+  assert.equal(doc.nodes.length,3);
+  assert.equal(doc.routes.length,2);
+  assert.equal(doc.routes[0].tasks.length,1);
+  assert.equal(doc.routes[0].tasks[0].origin,I.origin('one','two',1712345000));
+  assert.ok(doc.routes.every(r=>r.tasks.every(t=>t.state==='recorded'&&!t.accept)));
+  assert.equal(doc.policy.lead,'');
+});
+test('asset and notification imports stay out of the main graph and preserve direction',()=>{
+  const p={lead:'one',owners:{two:'author'}};
+  const doc=Review.draft([suggestion('asset','three','two'),suggestion('notify','two','one')],desks,uid,p);
+  assert.equal(doc.nodes.length,0);
+  assert.equal(doc.routes.length,0);
+  assert.equal(doc.networks.asset.links[0].from,'three');
+  assert.equal(doc.networks.asset.links[0].to,'two');
+  assert.equal(doc.networks.notify.links[0].from,'two');
+  assert.equal(doc.policy.owners.two,'author');
+  assert.equal(doc.policy.lead,'one');
+});
+test('two different direct requests share a route without merging their tasks',()=>{
+  const doc=Review.draft([suggestion('assign','author'),suggestion('assign','author','two','补开收据')],desks,uid);
+  assert.equal(doc.routes.length,1);
+  assert.equal(doc.routes[0].tasks.length,2);
+  assert.equal(doc.nodes[0].name,'项目负责人');
+  assert.ok(doc.routes[0].tasks[0].notes.includes('近期安排'));
+});

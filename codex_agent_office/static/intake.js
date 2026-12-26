@@ -121,7 +121,7 @@ const Intake=(()=>{
       if(index===before&&data) return false;
       before=index;
       const next=JSON.stringify([...index.values()].map(r=>[r.id,r.parent,r.name,r.zone,r.rank,r.label,r.labelSource,
-        r.title,r.status,r.last,r.operation,r.request,r.summary,r.inbox,r.lastUserRequest]));
+        r.title,r.status,r.last,r.operation,r.request,r.summary,r.inbox,r.lastUserRequest,r.insight]));
       if(next===stamp) return false;
       stamp=next;data=model(index);
       if(scope==='auto') scope=data.people.length>24?'roots':'all';
@@ -147,7 +147,7 @@ const Intake=(()=>{
       if(r){
         const links=data.connected.get(r.id);
         return ctx.back('工位详情')+'<div class="take-profile"><h3>'+lamp(r)+esc(r.label)+'</h3><small>'+
-          esc(r.labelSource)+' · '+esc(kind(r))+'</small><p>'+esc(r.title||r.name)+'</p>'+
+          esc(r.labelSource)+' · '+esc(kind(r))+'</small><p>'+esc(r.title||r.name)+'</p>'+Views.insight(r)+
           (r.request?'<small>'+esc(r.requestedBy?'来自 '+who(r.requestedBy):'最近要求')+' · '+date(r.requestAt)+'</small><p>'+esc(r.request)+'</p>':'')+
           '<small>'+esc(status[r.status])+' · '+date(r.last)+'</small><p>'+esc(r.summary||r.operation||r.recent||'暂时没有可读进展')+'</p></div>'+
           ctx.viewActions(r.id)+'<div class="wf-btns">'+btn('live-plan','登记任务',r.id,'control')+btn('live-edit','校对工位',r.id)+'</div>'+
@@ -167,6 +167,7 @@ const Intake=(()=>{
           btn('live-plan','登记任务',active,'control')+btn('live-notify','登记通报',active)+btn('live-asset','登记取件',active)+'</div>';
       }
       return '<div class="wf-tabtitle"><h3>接管已有项目</h3></div><div class="take-steps">'+
+        ($('wf-analysis').hidden?'':'<button class="control cr-jump" type="button" data-w="live-review">用 Codex 梳理职责与分工</button>')+
         '<b>1　核对工位</b><p>简称旁标有来源。校对后只更新本机办公室，原会话保持不变。</p>'+
         '<b>2　看实际关系</b><p>点开连线或来信查依据。来信可能是回报、通报或派工，选择要登记的内容。</p>'+
         '<b>3　生成分工草稿</b><p>可保留独立工位，或指定派工方。先预览，加入后仍可撤销。</p></div>'+
@@ -179,7 +180,7 @@ const Intake=(()=>{
       return '<button data-w="live-pick" data-ref="'+r.id+'" class="take-person" aria-pressed="'+(ctx.active===r.id)+
         '" style="--indent:'+indent+'px"><span class="take-person-id">'+Studio.avatar(r)+'<span><b class="clip">'+
         esc(r.label)+'</b><small class="clip">'+esc(r.labelSource)+'</small></span></span>'+
-        '<span><b class="clip" title="'+esc(r.title||r.name)+'">'+esc(r.title||r.name)+'</b><small class="clip">'+
+        '<span><b class="clip" title="'+esc(r.insight?.duty||r.title||r.name)+'">'+esc(r.insight?.duty||r.title||r.name)+'</b><small class="clip">'+
         esc(kind(r))+(n?' · '+n+' 个子 Agent':'')+'</small></span><span><b class="clip">'+lamp(r)+esc(status[r.status])+
         '　<time>'+date(r.last)+'</time></b><small class="clip" title="'+esc(activity(r))+'">'+esc(activity(r))+'</small></span></button>';
     }
@@ -189,10 +190,10 @@ const Intake=(()=>{
       const includes=id=>scope==='all'||(scope==='roots'?!ctx.roster.get(id)?.parent:data.groups.get(id)===scope);
       const line=mode==='mail'?data.inbox.map(msg=>(includes(msg.from)||includes(msg.to))&&
         matches(msg.text,msg.from,msg.to,caption(ctx.roster.get(msg.from)),caption(ctx.roster.get(msg.to)))?mailRow(msg,true):'').join(''):
-        data.people.filter(r=>includes(r.id)&&matches(r.name,r.title,r.id,r.label,r.request,r.summary,r.nickname,r.zone)).map(row).join('');
+        data.people.filter(r=>includes(r.id)&&matches(r.name,r.title,r.id,r.label,r.request,r.summary,r.nickname,r.zone,r.insight?.label,r.insight?.duty,r.insight?.tags.join(' '))).map(row).join('');
       const empty=!data.people.length?'还没有可接入的会话。可先预留工位，等在 Codex 开工后绑定。':
         mode==='mail'?'当前范围没有匹配的近期来信。':'没有匹配的工位。';
-      box.innerHTML=line?(mode==='mail'?'':'<div class="take-head"><span>工位 / 简称来源</span><span>原始标题 / 分组</span><span>状态 / 最近工作</span></div>')+line:notice(empty);
+      box.innerHTML=line?(mode==='mail'?'':'<div class="take-head"><span>工位 / 简称来源</span><span>职责或标题 / 分组</span><span>状态 / 最近工作</span></div>')+line:notice(empty);
     }
     function render(refit,reset){
       refresh();
@@ -363,6 +364,7 @@ const Intake=(()=>{
     $('take-tasks').onclick=()=>prepare('tasks');
     $('take-seed').onclick=()=>prepare('seed');
     function click(action,ref){
+      if(action==='live-review'){$('wf-analysis').click();return}
       if(action==='live-pick'){ctx.pick(ref);return}
       if(action==='live-edit'){prepare('labels',ref);return}
       if(action==='live-start'){ctx.open();return}

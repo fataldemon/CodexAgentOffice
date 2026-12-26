@@ -18,7 +18,7 @@ const Workflow=(()=>{
   const rightArrow='<i aria-hidden="true">›</i>';
   const modal=$('workflow'), initial=new URL(location.href);
   const compact=()=>matchMedia('(max-width:960px)').matches;
-  let api, graph, allocation, exchange, intake, roster=new Map(),available=new Map(), plans={}, currentId='', first=true;
+  let api, graph, allocation, exchange, intake, review, roster=new Map(),available=new Map(), plans={}, currentId='', first=true;
   let catalog={saved:[]}, doc=null, baseline='', previous='', busy=false, loading=false, generation=0;
   let stack=[],ahead=[],active='',connection='',focusTask='',mode='graph',editor=null;
   let picker,checked=new Set(),outputItems=[],outputsFor='',outputMode='files',outputSerial=0;
@@ -616,6 +616,11 @@ const Workflow=(()=>{
       const match=choices.find(d=>d.id===requested);
       if(mode==='auto') mode=!choices.length&&roster.size?'live':matchMedia('(max-width:620px)').matches?'list':'graph';
       use(match||choices[0]||fresh('我的分工方案'));
+      if(review && initial.searchParams.has('analysis')){
+        const pane=initial.searchParams.get('analysis');
+        initial.searchParams.delete('analysis');
+        review.open(pane);
+      }
       if(requested&&!match) error('原分工方案已不在本机，已打开可用分工方案。');
     } catch {
       if(token!==generation) return;
@@ -711,6 +716,19 @@ const Workflow=(()=>{
   }
   function boot(actions) {
     api=actions;
+    if(!/^\/p\/(?:demo|inbox)\//.test(location.pathname)){
+      review=CodexReview.create({
+        api,uid,guard,get roster(){return roster},get busy(){return !doc||busy||loading},
+        reference:()=>catalog.reference?.routes||[],
+        policy:()=>copy(allocation.policy()),policyText:()=>allocation.summary(),
+        warning:r=>allocation.warning(r.from,r.to,'assign'),
+        previewPlan(newDoc,tab){
+          mode=tab;
+          FlowGraph.arrange(newDoc);Exchanges.arrange(newDoc);
+          use(newDoc,true);
+        }
+      });
+    }
     intake=Intake.create({
       api,btn,name,back,viewActions,dirty,
       get roster(){return roster},get doc(){return doc},get active(){return active},get graph(){return graph},

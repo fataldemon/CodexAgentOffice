@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="/projects.css">
 <link rel="stylesheet" href="/workflow.css">
 <link rel="stylesheet" href="/intake.css">
+<link rel="stylesheet" href="/analysis.css">
 <script defer src="/room.js"></script>
 <script defer src="/details.js"></script>
 <script defer src="/usage.js"></script>
@@ -19,6 +20,7 @@
 <script defer src="/diagram.js"></script>
 <script defer src="/exchanges.js"></script>
 <script defer src="/intake.js"></script>
+<script defer src="/analysis.js"></script>
 <script defer src="/workflow.js"></script>
 <script defer src="/office.js"></script>
 </head>
@@ -94,6 +96,7 @@
    <button class="icon" id="wf-manage" aria-label="管理分工方案" title="重命名、另存副本或删除">···</button>
   </div>
   <div class="wf-actions">
+   <button type="button" class="control" id="wf-analysis" hidden><span aria-hidden="true">✧</span> Codex 梳理</button>
    <span id="wf-status" role="status"></span>
    <span class="wf-history"><button id="wf-undo" aria-label="撤销" title="撤销 Ctrl+Z">↶</button><button id="wf-redo" aria-label="重做" title="重做 Ctrl+Y">↷</button></span>
    <button class="control primary" id="wf-save" title="保存到本机 Ctrl+S">保存</button>
@@ -120,7 +123,7 @@
   </div>
   <span class="wf-divider"></span>
   <span class="wf-counts" id="wf-count"></span>
-  <span class="wf-local"><i></i>本地编排 · 不发送指令</span>
+  <span class="wf-local"><i></i>本地编排 · 不自动派工</span>
  </div>
  <div id="wf-error" role="alert" hidden></div>
  <div id="take-bar" hidden>
@@ -164,6 +167,24 @@
   <button id="wf-source" class="link" hidden>查看派工原文 ↗</button>
   <button id="wf-reload" class="link">重新载入</button>
  </footer>
+</dialog>
+<dialog id="codex-review" aria-labelledby="cr-title">
+ <header class="cr-header">
+  <div><h2 id="cr-title">Codex 梳理</h2><small id="cr-project"></small></div>
+  <div class="switch" id="cr-tabs">
+   <button data-pane="people">职责标签</button><button data-pane="links">工作分配</button><button data-pane="scope">分析范围</button>
+  </div>
+  <button type="button" class="icon" data-dismiss aria-label="关闭 Codex 梳理">×</button>
+ </header>
+ <div id="cr-stats"></div>
+ <div id="cr-toolbar">
+  <label class="search"><input type="search" placeholder="搜索标签、职责或会话" id="cr-query" aria-label="筛选梳理结果"></label>
+  <select id="cr-kind" aria-label="类别"></select><select id="cr-phase" aria-label="交办时效"></select>
+  <div id="cr-tools"></div>
+ </div>
+ <div id="cr-alert" role="alert" hidden></div>
+ <section id="cr-body" aria-label="梳理内容"></section>
+ <footer class="cr-footer"><span id="cr-hint" role="status"></span><div id="cr-actions"></div></footer>
 </dialog>
 <dialog id="take-edit" class="wf-popup" aria-labelledby="take-title">
  <form id="take-form">

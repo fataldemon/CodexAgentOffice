@@ -52,6 +52,13 @@ const Views = (() => {
   function size(n) {
     return n>=1048576 ? (n/1048576).toFixed(1)+' MB' : n>=1024 ? Math.round(n/1024)+' KB' : n+' B';
   }
+  function insight(r){
+    const note=r.insight;
+    if(!note) return '';
+    if(!note.duty) return '<div class="cr-brief">没有可读正文，职责待确认。</div>';
+    return '<div class="cr-brief"><small>Codex 梳理 · '+date(note.at)+'</small><p>'+esc(note.duty)+'</p>'+
+      '<div class="cr-tags">'+note.tags.map(v=>'<span>'+esc(v)+'</span>').join('')+'</div></div>';
+  }
   function identity(r,ancestors) {
     const path = ancestors.map(p=>'<button data-id="'+p.id+'">'+esc(p.name)+'</button> › ').join('');
     const role = [r.nickname,r.model].filter(Boolean).map(esc).join(' · ') || kinds[r.kind];
@@ -103,7 +110,7 @@ const Views = (() => {
     const operation=r.operation?(r.status==='active'?'正在':'最后操作 · ')+r.operation : recent && !['message','final','user'].includes(recent.kind)?
       (recent.error?'未成功 · ':'')+recent.text:'';
     const summaryTitle=msg?.kind==='user'?'收到的任务':title;
-    let html='<section class="block">'+header(summaryTitle,tab('timeline',date(r.last)))+
+    let html=insight(r)+'<section class="block">'+header(summaryTitle,tab('timeline',date(r.last)))+
       '<p class="brief">'+esc(shorten(summary,150))+'</p>'+
       (msg?.text.length>97?'<button class="link" data-record="talk">查看完整消息 ›</button>':'')+
       (operation?'<div class="operation" title="'+esc(operation)+'">'+esc(operation)+'</div>':'')+
@@ -165,6 +172,6 @@ const Views = (() => {
       '</b><time title="'+date(e.ts,'full')+'">'+date(e.ts,'full').slice(5)+'</time></div><p>'+message(e.text)+'</p>'+refs(e,d)+'</article>').join('') ||
       notice('当前没有可读记录。'));
   }
-  return {esc,status,kinds,date,lamp,notice,shorten,identity,members,children,overview,reel,timeline,prefix,link,activity,caption,
+  return {esc,status,kinds,date,lamp,notice,shorten,identity,insight,members,children,overview,reel,timeline,prefix,link,activity,caption,
           work,buckets,media,codex,types,size};
 })();

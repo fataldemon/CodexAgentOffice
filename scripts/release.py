@@ -20,6 +20,8 @@ NAME = f"AgentOffice-{__version__}"
 MODULES = (
     "__init__",
     "__main__",
+    "analyst",
+    "briefing",
     "demo",
     "evidence",
     "launch",
@@ -34,6 +36,7 @@ MODULES = (
     "workspaces",
 )
 TESTS = (
+    "test_analysis",
     "test_bundle",
     "test_intake",
     "test_office",
